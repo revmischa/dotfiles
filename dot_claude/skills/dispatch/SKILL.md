@@ -108,8 +108,8 @@ hc-space "${W[@]}" env PATH="$PATH" "$CLAUDE" --name "$NAME" --permission-mode a
 SPACE=$(sed -n 's/^space: //p' /tmp/dispatch-$SLUG.space)
 ```
 
-A model or effort the user names goes on the command line (`--model fable --effort max`; the `fable` alias is the
-latest Fable), which sets it for that session only; never send `/model`, which rewrites
+A model or effort the user names goes on the command line (`--model <id> --effort max`; behind an LLM proxy the
+`fable` alias may not resolve, so pass the full id your instructions give), which sets it for that session only; never send `/model`, which rewrites
 the global default. Read the screen once after launch for a model error.
 
 Read the address from the JSON. If `first_message.sent` is false, follow the `hc`
