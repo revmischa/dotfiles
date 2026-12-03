@@ -74,7 +74,7 @@ invariant.
 ```
 
 Write a concise overall summary after the inline comments and end it with the
-attribution marker, e.g. `*[Drafted by Fable 5.1, per Mischa]*`. Keep everything
+attribution marker, e.g. `*[Drafted by the latest Fable, per Mischa]*`. Keep everything
 public-safe: no internal incidents, security details, or usage numbers. Ask for explicit
 approval before posting.
 
@@ -89,7 +89,7 @@ REPO=$(gh repo view --json nameWithOwner -q '.nameWithOwner')
 
 gh api repos/$REPO/pulls/<number>/reviews --method POST --input - <<JSON
 {
-  "body": "## Review Summary\n\n<concise assessment>\n\n*[Drafted by Fable 5.1, per Mischa]*",
+  "body": "## Review Summary\n\n<concise assessment>\n\n*[Drafted by the latest Fable, per Mischa]*",
   "event": "COMMENT",
   "commit_id": "$COMMIT_SHA",
   "comments": [

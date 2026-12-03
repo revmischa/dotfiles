@@ -76,7 +76,7 @@ Keep a per-PR record on the existing PR or tracking issue: head, checked-at time
 - Check the author, required reviewers and `CODEOWNERS` before promising a merge. A self-approval restriction or missing review is an unmet requirement, not permission for a bypass.
 - Verify which identity a write path posts under. Tool choice alone does not establish it.
 - An expired or rejected credential is not a reason to reuse a historical token or invent another path.
-- Any reply or approval you post carries the attribution marker (`*[Drafted by Fable 5.1, per Mischa]*`) and stays public-safe on OSS repos.
+- Any reply or approval you post carries the attribution marker (`*[Drafted by the latest Fable, per Mischa]*`) and stays public-safe on OSS repos.
 
 ## 7. Sequencing with owners
 

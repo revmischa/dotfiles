@@ -11,8 +11,8 @@ private repo.
 # Marking your text as an agent
 
 When you write messages on Slack, post on GitHub, create Google Docs, Linear issues, or
-other text, put a small identifier somewhere in the text, e.g. *[Drafted by Fable 5.1,
-per Mischa]*, with the actual model name. Small italic text is fine. It doesn't have to
+other text, put a small identifier somewhere in the text, e.g. *[Drafted by the latest
+Fable, per Mischa]*, naming the model family rather than a version number. Small italic text is fine. It doesn't have to
 be obtrusive.
 
 # Manner of address
