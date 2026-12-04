@@ -11,6 +11,29 @@ Drive a backlog of the user's open PRs to merge, one by one. The core loop: **id
 
 The user's global `CLAUDE.md` already sets standing conventions (PRs open ready for review, drafts only for a stated reason, **never merge without explicit OK**, squash merges, mark addressed review threads RESOLVED, read ALL comments before acting). This skill is the *procedure*; those conventions still bind.
 
+## Before the user's own PRs: schema-change reviews waiting on them
+
+A PR that changes the database schema and is waiting on the user's review outranks
+everything in their own backlog, because nobody else can unblock it. At the start of the
+session, and again whenever you re-pull status, list them and put them at the top of the
+triage, above every bucket below:
+
+```bash
+gh api --paginate 'repos/OWNER/REPO/pulls?state=open&per_page=100' \
+  --jq '.[]|select(any(.requested_reviewers[]?; .login=="MYLOGIN"))|.number' \
+| while read n; do
+    gh api --paginate "repos/OWNER/REPO/pulls/$n/files?per_page=100" --jq '.[].filename' \
+      | grep -qE '(^|/)(alembic|migrations)/|(^|/)db/(models|functions)\.py$' && echo "$n"
+  done
+```
+
+Adjust the path pattern to the repo (its migrations directory, `models.py`,
+`functions.py`, the paths `CODEOWNERS` assigns to the user). Report them
+first, outside contributors' ones before the team's, oldest first, and offer to review
+them (with the repo's review-triage skill, if your local agent instructions name one)
+before working the user's own PRs.
+Never reassign or delegate one.
+
 ## Step 0: Identify the canonical repo FIRST
 
 Do not assume the worktree's `origin` is where the PRs live, and do not assume one repo.
