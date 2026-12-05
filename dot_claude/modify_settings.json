@@ -18,10 +18,20 @@ DENY = [
     "Bash(*AWS_PROFILE=mpo-breakglass*)",
 ]
 
+# hc-claude (2026-12-05): record which Claude session runs in which herdr-core terminal so the
+# terminal can resume it after a reboot. See ~/.claude/hooks/hc-claude-session.sh.
+HC_CLAUDE_HOOK = "sh \"$HOME/.claude/hooks/hc-claude-session.sh\""
+HC_CLAUDE_EVENTS = ("SessionStart", "SessionEnd")
+
 raw = sys.stdin.read()
 settings = json.loads(raw) if raw.strip() else {}
 deny = settings.setdefault("permissions", {}).setdefault("deny", [])
 for rule in DENY:
     if rule not in deny:
         deny.append(rule)
+hooks = settings.setdefault("hooks", {})
+for event in HC_CLAUDE_EVENTS:
+    groups = hooks.setdefault(event, [])
+    if not any(h.get("command") == HC_CLAUDE_HOOK for g in groups for h in g.get("hooks", [])):
+        groups.append({"hooks": [{"type": "command", "command": HC_CLAUDE_HOOK, "timeout": 10}]})
 sys.stdout.write(json.dumps(settings, indent=2) + "\n")

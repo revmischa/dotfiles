@@ -337,3 +337,25 @@ fi
 export PATH="$HOME/.local/bin:$PATH"
 
 
+
+# hc-claude: herdr-core brings kept terminals back as plain shells after a
+# reboot or crash. If this terminal was running Claude, resume that session at
+# the first prompt. Session ids are recorded by ~/.claude/hooks/hc-claude-session.sh
+# and removed when you quit Claude yourself, so closed sessions stay closed.
+if [[ -o interactive && -n $HC_TERMINAL_ID && $SHLVL -le 1 && -z $HC_CLAUDE_RESUMED ]]; then
+  _hc_claude_state="${XDG_STATE_HOME:-$HOME/.local/state}/hc-claude/${${HC_TERMINAL_SOCKET:-default.sock}:t:r}/$HC_TERMINAL_ID.json"
+  if [[ -r $_hc_claude_state ]]; then
+    _hc_claude_resume() {
+      add-zsh-hook -d precmd _hc_claude_resume
+      local -a rec
+      rec=("${(@f)$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["session_id"]); print(d.get("cwd",""))' "$_hc_claude_state" 2>/dev/null)}")
+      [[ -n ${rec[1]} ]] || return
+      export HC_CLAUDE_RESUMED=1
+      [[ -n ${rec[2]} && -d ${rec[2]} ]] && cd -- "${rec[2]}"
+      print -P "%F{8}[hc] resuming Claude session ${rec[1]}%f"
+      claude --permission-mode "${CLAUDE_PERMISSION_MODE:-default}" --resume "${rec[1]}"
+    }
+    autoload -Uz add-zsh-hook
+    add-zsh-hook precmd _hc_claude_resume
+  fi
+fi
