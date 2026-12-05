@@ -53,6 +53,28 @@ every queue. No event loop where a function writes to the thing that triggers it
 Per-user and global quotas on anything that calls a paid API, plus a kill switch.
 A budget action or alarm that reaches a human before the month ends.
 
+## Flood limits on open endpoints
+
+Anything that accepts writes without an account needs layered limits: per
+client address, a global ceiling for when addresses rotate, per account, on
+account creation, a maximum item size, and a refusal for identical content
+within a window. Anything that calls a paid API per request, such as
+embeddings or LLM calls, needs a per-caller limit too.
+
+A limit is only as good as its key. The first `X-Forwarded-For` hop is written
+by the client. Behind CloudFront in front of a Lambda function URL, the hop
+CloudFront appends does not reach the function at all. Stamp the viewer
+address in a CloudFront viewer-request function, overwriting any client copy,
+and prove the request came through the CDN with a secret origin header. When an
+internal hop forwards the address to another service, such as an MCP server
+calling a GraphQL API, send a shared secret that the next hop's authorizer
+checks. Refuse anonymous writes that arrive without it rather than limiting
+them on an address nobody vouched for.
+
+Verify on production with a request that forges every address header, and read
+the address the logs recorded. Unit tests of the parsing logic do not show what
+the CDN and function URL actually deliver.
+
 ## Reliability patterns
 
 - Timeouts, then retries with backoff and jitter, then idempotency: anything that

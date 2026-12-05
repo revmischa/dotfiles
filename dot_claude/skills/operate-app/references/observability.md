@@ -101,6 +101,27 @@ For each failure the user can see, an event with a reason code.
   count, latency and failures, queue age, payments succeeded and failed, sign-ups,
   anything you would alarm on.
 
+## Machine clients (APIs, MCP servers, agent tools)
+
+Most traffic to a public API or MCP server is directory crawlers, uptime
+monitors and scanners. Counting connections or `tools/list` calls measures them,
+not users.
+
+- Classify every request as `agent` (known runtimes and hosts), `crawler`,
+  `library` (bare HTTP stacks such as `node` or `python-httpx`) or `other`, from
+  the user agent and any client-declared name. Log the class on both the request
+  and the response line, and test the classifier against real user agents taken
+  from the logs. Read `other` regularly: unfamiliar real clients land there first.
+- The usage metric is completed core actions, such as tool calls or writes, by
+  non-crawler clients, reported by client. Connections are context, not usage.
+- Put the outcome on the response line: status, a stable error code and a
+  short, sanitized reason. "Failed" without a reason is not triage.
+- Save the recurring questions as Logs Insights query definitions in infra code,
+  for example agent tool calls, new clients, failures and searches that found
+  nothing.
+- Client addresses and query text are personal data. Log them only when the
+  product's privacy policy says so, and say so in the runbook.
+
 ## Frontend
 
 - Capture `window.onerror`, `unhandledrejection`, the React error boundary and the

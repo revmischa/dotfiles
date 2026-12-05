@@ -143,7 +143,8 @@ authority. For another scheduler, use the same intent:
    sanitized signatures and failed calls; CDN errors, database signals, quota and
    expiry warnings, and available cost data. Aggregate by release, route and code.
    Record count, first seen and impact; mark unknown causes as unknown.
-5. **Usage.** Yesterday and trailing seven days versus the previous seven, with UTC
+5. **Usage.** Separate crawlers, monitors and probes from real clients first
+   (see Machine clients in `observability.md`). Yesterday and trailing seven days versus the previous seven, with UTC
    windows: observed visitors/clients, channels, landing pages, funnel, retention
    where measurable, and revenue. Use configured first-party analytics, GA4 or
    Search Console only when available and authorized. Keep sources separate;
