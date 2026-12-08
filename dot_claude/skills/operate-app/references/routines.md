@@ -23,9 +23,29 @@ agent is blocked, skipped or offline.
 Prepare and review units before installing. A requested schedule includes its
 necessary setup, but an ordinary health review does not authorize recurring work.
 
+Setup that makes a schedule run without supervision:
+
+1. **Token.** The owner runs `claude setup-token` once per host and saves it:
+   `printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' '<token>' > ~/.config/operate-app.env && chmod 600 ~/.config/operate-app.env`.
+   A claude.ai login expires, after which the CLI quietly falls back to Console
+   (API) billing. The installer refuses to install without the token, and every
+   unit loads the file.
+2. **Heartbeat.** Create one heartbeat per app in the monitoring service already
+   in use (Better Stack: period one day, grace six hours for daily) and pass its
+   URL with `--heartbeat-url`. The wrapper pings it on success and pings
+   `<url>/fail` on any failure, so the owner hears about a broken run without
+   reading logs. Without one, a stopped timer goes unnoticed.
+3. **Install and verify.** Run the installer, then start the health service once
+   and confirm it wrote an update. Daily runs push branches and open PRs, so
+   also check that works without your terminal's agent or keyring:
+   `systemd-run --user --wait --pipe -p WorkingDirectory=/absolute/repo sh -c 'git push --dry-run origin HEAD:refs/heads/operate-app-push-check && gh auth status'`.
+   If it fails, use an HTTPS remote with gh as the credential helper
+   (`gh auth setup-git`) or make the SSH agent socket available to user services.
+
 ```bash
 ~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --dry-run
-~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --daily 08:15 --health 6
+~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --daily 08:15 --health 6 \
+  --heartbeat-url https://uptime.betterstack.com/api/v1/heartbeat/<id>
 ~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --uninstall --dry-run
 ~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --uninstall
 systemctl --user list-timers 'operate-app-*'
@@ -42,34 +62,49 @@ The wrapper locks the repo's state directory, starts `claude -p` in that checkou
 and limits runtime (daily four hours, health 45 minutes). A run finding the lock
 held is recorded as skipped, not queued. Transcript retention is bounded. Inspect
 both the transcript and `journalctl --user -u <service>` for failures that occur
-before logging starts. An exit code of zero alone does not prove all checks ran.
+before logging starts.
 
-The permission default is `dontAsk`: existing tool permissions apply and new
-permission requests are denied. A deliberately configured
-`OPERATE_APP_PERMISSION_MODE` may use a supported non-bypass mode; it never grants
-business authority. Configure only the tools and credentials the run needs.
-Never use bypass-permission flags to make a timer work. Inspect `claude --help`
+The wrapper turns silent failures into failed runs:
+
+| Exit | Meaning | Fix |
+| --- | --- | --- |
+| 78 | No `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, update the env file |
+| 79 | Sign-in failed or the CLI fell back to Console billing; the run is stopped | Same |
+| 80 | The agent exited 0 but wrote no update, so it checked nothing | Read the transcript; usually denied tools |
+| 124 | Hit the run limit | Narrow the work or raise the limit |
+
+It also unsets `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and the Bedrock, Vertex
+and Foundry switches so the run uses the subscription token. An `apiKeyHelper`
+in Claude settings still wins over the token; don't configure one on an operator
+host.
+
+The permission default is `auto`: the run can use its tools while the auto-mode
+classifier blocks risky actions. `dontAsk` denies every tool not already allowed,
+which in practice leaves a scheduled run unable to check anything; use it only
+with a complete allowlist. `--permission-mode` sets it at install time. The mode
+never grants business authority. Never use bypass-permission flags. Inspect `claude --help`
 for the installed CLI before changing invocation options.
 
-The installer snapshots `PATH` and `XDG_STATE_HOME` into each service. It does not
+The installer snapshots `PATH` and `XDG_STATE_HOME` into each service and adds
+the token env file, permission mode and heartbeat URL. It does not
 start a login shell or inherit other variables from the installing terminal.
 Configure a specific service with `systemctl --user edit <exact-service-name>`
 when an approved non-default policy or runtime limit is needed, for example:
 
 ```ini
 [Service]
-Environment="OPERATE_APP_PERMISSION_MODE=dontAsk"
+Environment="OPERATE_APP_PERMISSION_MODE=auto"
 Environment="OPERATE_APP_DAILY_LIMIT=4h"
 Environment="OPERATE_APP_HEALTH_LIMIT=45m"
 ```
 
 Limits accept positive whole seconds, minutes or hours (`30s`, `45m`, `4h`);
 keep them below the service's `TimeoutStartSec`, allowing its 60-second kill grace.
-Configure service credentials through the established credential provider; do
-not paste secrets into unit files or the runbook. Arbitrary
+Keep the token in the env file; do not paste secrets into unit files or the
+runbook. `systemctl --user edit` reloads units itself; after editing a drop-in
+by hand, run `systemctl --user daemon-reload` or the next run ignores it. Arbitrary
 `OPERATE_APP_CLAUDE_ARGS` is rejected: use Claude settings for model and tool
-configuration. Manual runs inherit their caller's environment, so they alone do
-not prove systemd credential access.
+configuration. Manual runs load the same env file when the caller has no token set.
 
 Run the emitted health service manually once and inspect the result before
 calling the schedule active. With `--health 0`, use
@@ -122,10 +157,11 @@ shared state. `status` reads state without acquiring a writing role or changing 
 The wrapper supplies these tasks; it must not duplicate the workflow or broaden
 authority. For another scheduler, use the same intent:
 
-- **Daily:** load this skill and the repo runbook, do the daily pass, include weekly
-  work when due, honor standing instructions and recorded approvals, save an update,
-  and deliver only through an authorized destination. Leave unapproved actions as
-  concrete proposals and record incomplete work.
+- **Daily:** load this skill and the repo runbook, do the daily pass under the
+  Autonomy rules in `SKILL.md`, include weekly work when due, honor standing
+  instructions and recorded approvals, save an update, and deliver only through an
+  authorized destination. Ship reviewable work as PRs; leave only merges, deploys
+  and other unapproved actions as concrete proposals.
 - **Health:** load this skill and runbook, perform bounded read-only production
   triage, record health and incidents locally, and notify only through an already
   authorized channel when the interrupt criteria apply. Do not fix, merge or deploy.
@@ -153,8 +189,11 @@ authority. For another scheduler, use the same intent:
 6. **Experiments.** Check guardrails and stop rules. Read out completed experiments;
    do not start another without a measurable question and sufficient traffic.
 7. **Repair and improve.** Prioritize user harm, reproduce, fix and verify within
-   authority. Choose one justified improvement if time remains. Record blocked
-   actions and their concrete proposed changes. A no-change day is valid.
+   authority. Then ship at least one improvement PR as described under Autonomy
+   in `SKILL.md`: SEO, conversion, UX from the browser walk with screenshots,
+   performance, tests or doc drift. Tend this operation's open PRs first (CI,
+   review comments, conflicts). Record anything blocked once, with the exact
+   change or command needed.
 8. **Browser.** Follow `browser-checks.md` on the applicable stages. Record missing
    browser access as incomplete coverage, not a successful walk.
 9. **Record and report.** Update durable state, the local update, and relevant
