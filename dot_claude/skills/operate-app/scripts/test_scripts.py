@@ -13,6 +13,23 @@ import tempfile
 import unittest
 
 
+FAKE_CLAUDE = r"""
+import glob, json, os, sys, time
+env = {k: os.environ.get(k) for k in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")}
+assert not os.environ.get("ANTHROPIC_BASE_URL") and not os.environ.get("CLAUDE_CODE_USE_BEDROCK")
+open(os.environ["CLAUDE_LOG"], "w").write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "env": env}))
+if os.environ.get("CLAUDE_BANNER"):
+    print(os.environ["CLAUDE_BANNER"], flush=True)
+time.sleep(float(os.environ.get("CLAUDE_SLEEP", "0")))
+if os.environ.get("CLAUDE_WRITE_UPDATE", "1") == "1":
+    for d in glob.glob(os.path.join(os.environ["XDG_STATE_HOME"], "operate-app", "*", "updates")):
+        with open(os.path.join(d, "update.md"), "a") as f:
+            f.write("checked\\n")
+print(os.environ.get("CLAUDE_REPORT", "all good"))
+sys.exit(int(os.environ.get("CLAUDE_EXIT", "0")))
+"""
+
+
 class ScriptsTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="operate-app-test-")
@@ -41,10 +58,16 @@ class ScriptsTest(unittest.TestCase):
             CALL_LOG=str(self.root / "calls"),
             CLAUDE_LOG=str(self.root / "claude.json"),
         )
+        self.env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+        self.env["ANTHROPIC_API_KEY"] = "sk-should-be-dropped"
+        (self.root / "config").mkdir()
+        self.env_file = self.root / "config/operate-app.env"
+        self.env_file.write_text("CLAUDE_CODE_OAUTH_TOKEN=test-token\n")
+        self.mock("curl", 'printf "%s\\n" "$*" >> "$CALL_LOG.curl"\n')
         self.mock("systemctl", 'printf "%s\\n" "$*" >> "$CALL_LOG"\nexit "${SYSTEMCTL_EXIT:-0}"\n')
         self.mock("loginctl", "echo yes\n")
-        self.mock("claude", '''exec python3 -c 'import json, os, sys, time; open(os.environ["CLAUDE_LOG"], "w").write(json.dumps({"args":sys.argv[1:],"cwd":os.getcwd()})); time.sleep(float(os.environ.get("CLAUDE_SLEEP","0"))); sys.exit(int(os.environ.get("CLAUDE_EXIT","0")))' "$@"
-''')
+        (self.root / "fake_claude.py").write_text(FAKE_CLAUDE)
+        self.mock("claude", 'exec python3 "%s" "$@"\n' % (self.root / "fake_claude.py"))
         self.repo = self.make_repo("one/app")
 
     def mock(self, name, body):
@@ -148,7 +171,7 @@ class ScriptsTest(unittest.TestCase):
         self.assertEqual(self.state().stat().st_mode & 0o777, 0o700)
         call = json.loads((self.root / "claude.json").read_text())
         self.assertEqual(call["cwd"], str(self.repo))
-        self.assertEqual(call["args"][-4:], ["--permission-mode", "dontAsk", "--permission-prompts", "none"])
+        self.assertEqual(call["args"][-4:], ["--permission-mode", "auto", "--permission-prompts", "none"])
 
     def test_requires_runbook_and_checkout_root(self):
         (self.repo / "docs/ops/runbook.md").unlink()
@@ -216,6 +239,80 @@ class ScriptsTest(unittest.TestCase):
         self.assertEqual(len(list(self.units().glob("*.timer"))), 2)
         self.assertTrue(list((self.state() / "runs").glob("*.log")))
         self.assertEqual(self.install("--uninstall").returncode, 0)
+
+
+    def curl_calls(self):
+        path = Path(str(self.root / "calls") + ".curl")
+        return path.read_text().splitlines() if path.exists() else []
+
+    def test_token_loaded_from_env_file_and_api_key_dropped(self):
+        result = self.run_agent()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        call = json.loads((self.root / "claude.json").read_text())
+        self.assertEqual(call["env"], {"CLAUDE_CODE_OAUTH_TOKEN": "test-token", "ANTHROPIC_API_KEY": None})
+
+    def test_missing_token_fails_before_agent_and_pings_fail(self):
+        self.env_file.unlink()
+        result = self.run_agent(OPERATE_APP_HEARTBEAT_URL="https://hb.example/api/v1/heartbeat/abc")
+        self.assertEqual(result.returncode, 78)
+        self.assertIn("claude setup-token", result.stderr)
+        self.assertFalse((self.root / "claude.json").exists())
+        self.assertTrue(self.curl_calls()[-1].endswith("https://hb.example/api/v1/heartbeat/abc/fail"))
+
+    def test_billing_fallback_is_stopped(self):
+        banner = ("Warning: the claude.ai login on this machine has ended. This run uses the sign-in "
+                  "from ant auth login instead, and its usage is billed to \u201cExample Org\u201d (Claude Console).")
+        result = self.run_agent(CLAUDE_BANNER=banner, CLAUDE_SLEEP="6", CLAUDE_WRITE_UPDATE="0")
+        self.assertEqual(result.returncode, 79)
+        self.assertIn("exit=79", next((self.state() / "runs").glob("*.log")).read_text())
+
+    def test_report_quoting_billing_words_is_not_a_failure(self):
+        for report in ("Healthy. Cost review: nothing billed to the Claude Console org.",
+                       "Failed to authenticate to GA4, so usage is missing today."):
+            with self.subTest(report=report):
+                self.assertEqual(self.run_agent(CLAUDE_REPORT=report).returncode, 0)
+
+    def test_auth_failure_after_other_warnings(self):
+        report = "\n".join(["MCP server foo failed to connect"] * 9 + ["Failed to authenticate. API Error: 401 Invalid bearer token"])
+        self.assertEqual(self.run_agent(CLAUDE_REPORT=report, CLAUDE_EXIT="1", CLAUDE_WRITE_UPDATE="0").returncode, 79)
+
+    def test_provider_overrides_are_dropped(self):
+        env = dict(ANTHROPIC_BASE_URL="https://proxy.example", CLAUDE_CODE_USE_BEDROCK="1")
+        self.assertEqual(self.run_agent(**env).returncode, 0)
+        self.assertNotIn("Autonomy", json.loads((self.root / "claude.json").read_text())["args"][1])
+
+    def test_run_without_update_fails(self):
+        result = self.run_agent(CLAUDE_WRITE_UPDATE="0", OPERATE_APP_HEARTBEAT_URL="https://hb.example/x")
+        self.assertEqual(result.returncode, 80)
+        self.assertEqual(self.curl_calls()[-1].split()[-1], "https://hb.example/x/fail")
+
+    def test_successful_run_pings_heartbeat(self):
+        self.assertEqual(self.run_agent(OPERATE_APP_HEARTBEAT_URL="https://hb.example/x").returncode, 0)
+        self.assertEqual(self.curl_calls()[-1].split()[-1], "https://hb.example/x")
+
+    def test_install_writes_token_permission_and_heartbeat(self):
+        result = self.install("--heartbeat-url", "https://hb.example/api/v1/heartbeat/abc")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        daily = next(self.units().glob("*-daily.service")).read_text()
+        self.assertIn("EnvironmentFile=-%s" % self.env_file, daily)
+        self.assertIn('Environment="OPERATE_APP_PERMISSION_MODE=auto"', daily)
+        self.assertIn('Environment="OPERATE_APP_HEARTBEAT_URL=https://hb.example/api/v1/heartbeat/abc"', daily)
+        health = next(self.units().glob("*-health.service")).read_text()
+        self.assertNotIn("OPERATE_APP_HEARTBEAT_URL", health)
+
+    def test_install_refuses_without_token(self):
+        self.env_file.unlink()
+        result = self.install()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("claude setup-token", result.stderr)
+        self.assertFalse(self.units().exists())
+        self.assertEqual(self.install("--dry-run").returncode, 0)
+
+    def test_install_rejects_bad_heartbeat_and_permission(self):
+        for args in (("--heartbeat-url", "http://hb.example/x"), ("--heartbeat-url", "https://hb.example/x?a=1"),
+                     ("--permission-mode", "bypassPermissions")):
+            with self.subTest(args=args):
+                self.assertEqual(self.install(*args, "--dry-run").returncode, 2)
 
 
 if __name__ == "__main__":

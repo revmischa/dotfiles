@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # One unattended operate-app pass: run.sh <repo path> <daily|health>.
+#
+# Exit codes: the agent's own code, 124 on timeout, and these wrapper checks:
+#   78  no CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token`)
+#   79  the CLI fell back to Console/API billing or failed to authenticate
+#   80  the agent exited 0 but wrote no update, so nothing was checked
+# Any non-zero exit pings "$OPERATE_APP_HEARTBEAT_URL/fail" when one is set.
 set -euo pipefail
 umask 077
 
@@ -12,7 +18,21 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 source "$here/common.sh"
 operate_repo "$1"
 require_runbook
-permission=${OPERATE_APP_PERMISSION_MODE:-dontAsk}
+
+# Credentials come from one private env file so timers and manual runs match.
+env_file=${OPERATE_APP_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/operate-app.env}
+if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -r "$env_file" ]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$env_file"
+  set +a
+fi
+# A scheduled run must use the subscription token, not API credits or another
+# provider. (An apiKeyHelper in Claude settings still takes precedence.)
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL \
+  CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY
+
+permission=${OPERATE_APP_PERMISSION_MODE:-auto}
 case "$permission" in dontAsk|auto|acceptEdits|manual|plan) ;; *) echo "unsupported permission mode: $permission" >&2; exit 2 ;; esac
 if [ -n "${OPERATE_APP_CLAUDE_ARGS:-}" ]; then
   echo 'OPERATE_APP_CLAUDE_ARGS is unsupported; use Claude settings for model and tool configuration' >&2
@@ -20,6 +40,15 @@ if [ -n "${OPERATE_APP_CLAUDE_ARGS:-}" ]; then
 fi
 if [ "$mode" = daily ]; then limit=${OPERATE_APP_DAILY_LIMIT:-4h}; else limit=${OPERATE_APP_HEALTH_LIMIT:-45m}; fi
 [[ $limit =~ ^[1-9][0-9]*(s|m|h)$ ]] || { echo 'run limit must be a positive integer followed by s, m or h' >&2; exit 2; }
+heartbeat=${OPERATE_APP_HEARTBEAT_URL:-}
+[ -z "$heartbeat" ] || [[ $heartbeat = https://* ]] || { echo 'OPERATE_APP_HEARTBEAT_URL must be https' >&2; exit 2; }
+
+ping_heartbeat() { # exit status
+  [ -n "$heartbeat" ] || return 0
+  local url=${heartbeat%/}
+  [ "$1" -eq 0 ] || url+=/fail
+  curl -fsS -m 10 --retry 3 -o /dev/null "$url" || echo 'run.sh: heartbeat ping failed' >&2
+}
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}/operate-app/$repo_id
 [[ $state = /* ]] || { echo 'XDG_STATE_HOME must be absolute' >&2; exit 2; }
@@ -32,23 +61,50 @@ if ! flock -n 9; then
   exit 0
 fi
 log=$(mktemp "$state/runs/$(date -u +%Y-%m-%dT%H%M%SZ)-$mode-XXXXXXXX.log")
-command -v claude >/dev/null || { echo 'run.sh: claude is not on PATH' | tee -a "$log" >&2; exit 127; }
+fail_early() { # status message
+  echo "run.sh: $2" | tee -a "$log" >&2
+  ping_heartbeat "$1"
+  exit "$1"
+}
+command -v claude >/dev/null || fail_early 127 'claude is not on PATH'
+[ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || fail_early 78 "no CLAUDE_CODE_OAUTH_TOKEN. Run \`claude setup-token\` and put CLAUDE_CODE_OAUTH_TOKEN=<token> in $env_file (mode 600)."
 
-prompt="Scheduled operate-app $mode run. Load the operate-app skill and docs/ops/runbook.md for this checkout. Honor the owner's actual recorded authorizations and repository instructions; the schedule grants no additional permissions. Do not bootstrap, broaden tool access, bypass approvals, or install schedules. If permission or credentials are missing, record the blocker and continue independent read-only work. Save results and pending decisions under $state/updates/. Send reports only to an explicitly authorized destination."
+prompt="Scheduled operate-app $mode run. You are this app's autonomous operator: the owner is busy and not watching, so keep the app healthy and improving without waiting on them. Load the operate-app skill and docs/ops/runbook.md for this checkout and follow its runbook. Honor recorded authorizations and repository instructions; do not bootstrap, install schedules, broaden tool access or bypass approvals. If a permission or credential is missing, record it once and continue every independent check. Before finishing, write a new or updated update file under $state/updates/; a run that writes none is treated as failed. Send reports only to an explicitly authorized destination."
 if [ "$mode" = daily ]; then
-  prompt+=" Follow the daily procedure. Include the weekly pass if due; keep unfinished work in the local update for the next run."
+  prompt+=" Follow the daily procedure and the skill's Autonomy section, including the weekly pass when due. Unless an incident takes the whole run, ship at least one evidence-backed improvement as a pull request from an isolated worktree (a fix, SEO, UX with screenshots, conversion, performance, tests or doc drift). Merge or deploy only where the runbook records that authority."
 else
-  prompt+=" Follow the bounded health procedure: URLs, alarms, error aggregates since the last completed check and scheduled smoke. Keep production access read-only: do not fix, merge, deploy or perform containment mutations. Record incidents and proposed actions for the next authorized repair task. Stay quiet unless an authorized urgent notification is needed."
+  prompt+=" Follow the bounded health procedure: URLs, alarms, error aggregates since the last completed check and scheduled smoke. Keep production access read-only: do not fix, merge, deploy or perform containment mutations. Record incidents for the next daily run. Stay quiet unless an authorized urgent notification is needed."
 fi
 
+# Match the CLI's own message lines, not words an agent's report might use.
+# billing: the CLI fell back from the expired login to Console (API) billing.
+# auth: no usable credential at all; the run cannot have done anything.
+billing_line='^Warning: .*usage is billed to .*\(Claude Console\)'
+auth_line='^(Failed to authenticate|Invalid API key|API Error: 401)'
+billing_problem() { grep -qE "$billing_line" "$log"; }
+auth_problem() { grep -qE "$auth_line" "$log"; }
+marker=$(mktemp "$state/runs/.start-XXXXXXXX")
 cd -- "$repo"
-{
-  echo "== operate-app $mode repo=$repo start=$(date -u +%FT%TZ) limit=$limit"
-  status=0
-  timeout --signal=TERM --kill-after=60s "$limit" \
-    claude -p "$prompt" --permission-mode "$permission" --permission-prompts none </dev/null || status=$?
-  echo "== end=$(date -u +%FT%TZ) exit=$status"
-} >>"$log" 2>&1
+echo "== operate-app $mode repo=$repo start=$(date -u +%FT%TZ) limit=$limit permission=$permission" >>"$log"
+status=0
+timeout --signal=TERM --kill-after=60s "$limit" \
+  claude -p "$prompt" --permission-mode "$permission" --permission-prompts none </dev/null >>"$log" 2>&1 &
+agent=$!
+while kill -0 "$agent" 2>/dev/null; do
+  if billing_problem; then kill -TERM "$agent" 2>/dev/null || true; break; fi
+  sleep 1
+done
+wait "$agent" || status=$?
+if billing_problem || { [ "$status" -ne 0 ] && auth_problem; }; then
+  echo "== run.sh: sign-in or billing problem; stopped. Refresh with \`claude setup-token\` and $env_file" >>"$log"
+  status=79
+elif [ "$status" -eq 0 ] && [ -z "$(find "$state/updates" -type f -newer "$marker" -print -quit)" ]; then
+  echo "== run.sh: agent exited 0 but wrote nothing to $state/updates; treating the run as failed" >>"$log"
+  status=80
+fi
+rm -f -- "$marker"
+echo "== end=$(date -u +%FT%TZ) exit=$status" >>"$log"
+ping_heartbeat "$status"
 
 # Sort NUL-delimited names so an unusual XDG path cannot change what is deleted.
 mapfile -d '' -t logs < <(find "$state/runs" -maxdepth 1 -name '*.log' ! -name skipped.log -printf '%T@ %f\0' | sort -zrn)
