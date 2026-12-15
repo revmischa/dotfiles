@@ -29,12 +29,17 @@ money (or does not yet). Existing compatibility requirements.
 | --- | --- | --- | --- |
 | Merge / auto-merge | | unapproved until recorded | |
 | Deploy / rollback / production writes | | unapproved until recorded | |
+| Scheduled runs: how they ship (PRs for review, merge their own PRs after checks, or push to the default branch) | | unapproved until recorded | |
+| Scheduled runs: reversible changes inside the budget (alarms, smoke checks, logging, copy) | | unapproved until recorded | |
 | Recurring schedule and execution policy | | unapproved until recorded | |
 | External reports / urgent notices | | unapproved until recorded | |
 | Spend / restore drills / cleanup | | unapproved until recorded | |
 
 Record actual owner decisions, not inferred permission. Preserve requirements for
 recent confirmation. Prepare blocked actions; continue independent authorized work.
+Ask the owner the two scheduled-run rows at bootstrap, before installing a
+schedule: a run that may only open PRs needs an owner who reviews them, or its
+work never reaches users.
 
 ## Stages and access
 | Stage | URL | AWS profile / account alias | Region | Deployed by |

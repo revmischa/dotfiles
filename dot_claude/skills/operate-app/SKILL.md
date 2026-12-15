@@ -72,25 +72,51 @@ for the next daily run.
   note "for an interactive session". Opening a PR from this operation needs no
   further approval unless repository instructions or the runbook say otherwise;
   merging and deploying follow the runbook.
-- **Improve something every day.** When no incident needs the run, ship at least
-  one evidence-backed improvement: SEO (titles, descriptions, structured data,
-  internal links, sitemap, Search Console findings), conversion (a funnel step
-  that leaks, clearer calls to action, an experiment with a stop rule), UX found
-  by walking the product with screenshots at desktop and phone width,
-  performance, accessibility, missing tests or smoke checks, and runbook drift.
-  Attach before/after screenshots to UI PRs. Pick by observed impact; say why.
+- **Finish what the runbook authorizes.** Use a recorded approval in full. Where
+  the runbook lets scheduled runs merge or deploy, do it in the same run: wait
+  for checks (or run the full local gate when the repo has none), merge, watch
+  the deploy, smoke production and check errors for 15 minutes. On a
+  regression, roll back as far as the runbook's rollback approval goes;
+  otherwise stop promotion and report. A PR left waiting for review when the
+  runbook lets scheduled runs merge is parked work. A remark is not a runbook
+  entry: changes the runbook leaves to the owner stay open, each with one line
+  saying why.
+- **Work on what moves the key number.** Keep `docs/ops/backlog.md` ranked by
+  expected effect on the one number the runbook names: revenue where the app
+  has a paid option, otherwise the core action. Each item carries its evidence.
+  The day's main slice comes from the top of that list even when the item takes
+  several runs; carry the branch forward and say what is left. When no incident
+  needs the run, ship at least one evidence-backed improvement: SEO (titles,
+  descriptions, structured data, internal links, sitemap, Search Console
+  findings), conversion (a funnel step that leaks, clearer calls to action, an
+  experiment with a stop rule), UX found by walking the product with
+  screenshots at desktop and phone width, performance, accessibility, missing
+  tests or smoke checks, and runbook drift. Attach before/after screenshots to
+  UI PRs. Small safe fixes fill the time left over; a week of only small fixes
+  while the top item sits untouched needs its reason in the weekly update.
 - **Keep the queue small.** Before opening another PR, check the ones this
-  operation already opened. If three or more are waiting, update, rebase or fix
-  CI on those instead of adding more. Close a PR this operation opened only when
-  it is superseded, and say which PR replaced it.
-- **Ask once.** Keep open owner decisions in `state.json` with the date first
-  raised. Repeat one only when it changes or blocks new work; otherwise list
-  them in a single line. Recommend a default for each and keep working on
-  everything that doesn't depend on it.
+  operation already opened. Merge those it is allowed to merge. If three or
+  more are still waiting, update, rebase or fix CI on those instead of adding
+  more. Close a PR this operation opened only when it is superseded, and say
+  which PR replaced it.
+- **Decide what is yours; ask once for the rest.** A choice that is reversible,
+  inside the runbook's authority and inside its cost limit is the operator's:
+  make it, record it in `decisions.md` with how to undo it, and mention it in
+  the update. Do not list it as a question. Owner decisions are the ones under
+  Authority and limits that the runbook does not cover. Keep those in
+  `state.json` with the date first raised, a recommended default and the exact
+  approval that would settle it. Repeat one only when it changes or blocks new
+  work; otherwise list them in a single line and keep working on everything
+  that doesn't depend on them. Once a week, say in one line what each open
+  decision is costing.
 - **Fix your own blockers where you can.** Missing docs, a broken smoke script
-  or an outdated runbook entry are yours to fix by PR. Missing permissions,
-  credentials or spend are the owner's: record the exact command or setting
-  needed, once.
+  or an outdated runbook entry are yours to fix by PR. Missing credentials or
+  spend are the owner's: record the exact command or setting needed, once. A
+  permission check that blocks an action the runbook authorizes is a setup
+  defect, not an owner decision: take the nearest authorized path (a PR instead
+  of a push), and put the blocked command and the fix from `routines.md`
+  (Shipping authority) at the top of the update. Run a push or a merge as its
+  own command, not chained after others, so permission rules can match it.
 
 ## References
 
@@ -126,8 +152,10 @@ migrating it to match an example. Verify installed APIs against official docs.
    A schedule is only active when all of these hold: a subscription token in
    `~/.config/operate-app.env`, a permission mode that lets the run use its
    tools (the installer defaults to `auto`), a heartbeat that alerts when a run
-   fails or stops, one manual health run that wrote an update, and `git push
-   --dry-run` plus `gh auth status` succeeding from the service environment.
+   fails or stops, one manual health run that wrote an update, `git push
+   --dry-run` plus `gh auth status` succeeding from the service environment,
+   and the owner's choice of how runs ship (`pr`, `merge` or `push`) recorded in
+   the runbook and passed to `approve.sh` or the installer's `--ship`.
 6. Report coverage, baseline, fixes, unverified checks, schedules actually active,
    backlog and the remaining owner decisions. An incomplete bootstrap is visible
    state, not a reason to abandon independent work.

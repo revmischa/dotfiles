@@ -5,10 +5,11 @@ umask 077
 
 usage() {
   echo 'usage: install-timer.sh <repo> [--daily HH:MM] [--health 0|1|2|3|4|6|8|12|24]'
-  echo '         [--heartbeat-url URL] [--health-heartbeat-url URL] [--permission-mode MODE] [--dry-run] [--uninstall]'
+  echo '         [--heartbeat-url URL] [--health-heartbeat-url URL] [--permission-mode MODE]'
+  echo '         [--ship pr|merge|push] [--dry-run] [--uninstall]'
 }
 fail() { echo "$*" >&2; exit 2; }
-repo='' daily=09:30 health=3 dry=0 uninstall=0 heartbeat='' health_heartbeat='' permission=auto
+repo='' daily=09:30 health=3 dry=0 uninstall=0 heartbeat='' health_heartbeat='' permission=auto ship=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --daily) [ $# -ge 2 ] || fail '--daily needs HH:MM'; daily=$2; shift 2 ;;
@@ -16,6 +17,7 @@ while [ $# -gt 0 ]; do
     --heartbeat-url) [ $# -ge 2 ] || fail '--heartbeat-url needs a URL'; heartbeat=$2; shift 2 ;;
     --health-heartbeat-url) [ $# -ge 2 ] || fail '--health-heartbeat-url needs a URL'; health_heartbeat=$2; shift 2 ;;
     --permission-mode) [ $# -ge 2 ] || fail '--permission-mode needs a mode'; permission=$2; shift 2 ;;
+    --ship) [ $# -ge 2 ] || fail '--ship needs pr, merge or push'; ship=$2; shift 2 ;;
     --dry-run) dry=1; shift ;;
     --uninstall) uninstall=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -27,6 +29,7 @@ done
 [[ $daily =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || fail '--daily must be HH:MM'
 case "$health" in 0|1|2|3|4|6|8|12|24) ;; *) fail '--health must be 0 or a divisor of 24 without leading zeroes' ;; esac
 case "$permission" in dontAsk|auto|acceptEdits) ;; *) fail '--permission-mode must be auto, dontAsk or acceptEdits' ;; esac
+case "$ship" in ''|pr|merge|push) ;; *) fail '--ship must be pr, merge or push' ;; esac
 for url in "$heartbeat" "$health_heartbeat"; do
   [ -z "$url" ] || [[ $url =~ ^https://[A-Za-z0-9./_-]+$ ]] || fail "heartbeat URL must be https with no query: $url"
 done
@@ -66,6 +69,8 @@ unit_value "$state_home"
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 env_file=$config_home/operate-app.env
 unit_value "$env_file"
+operate_settings
+unit_value "$settings"
 # Runs need a long-lived subscription token; a claude.ai login expires and the
 # CLI then falls back to Console billing. Refuse to install a schedule that
 # would fail or bill API credits on its first run.
@@ -91,6 +96,7 @@ Environment="PATH=$PATH"
 Environment="XDG_STATE_HOME=$state_home"
 Environment="OPERATE_APP_ENV_FILE=$env_file"
 Environment="OPERATE_APP_PERMISSION_MODE=$permission"
+Environment="OPERATE_APP_SETTINGS=$settings"
 EnvironmentFile=-$env_file
 $hb_line
 UMask=0077
@@ -123,6 +129,12 @@ emit() {
   fi
 }
 
+# How runs ship is the owner's choice; approve.sh repeats it to the permission
+# check. Validate it before writing anything, so a bad value leaves no units.
+if [ -n "$ship" ]; then
+  preview=$("$here/approve.sh" "$repo" --ship "$ship" --dry-run) || exit 2
+  [ "$dry" -eq 0 ] || printf '%s\n' "$preview"
+fi
 [ "$dry" -eq 1 ] || mkdir -p -- "$unit_dir"
 service daily 5h "$heartbeat" | emit "$unit_dir/$base-daily.service"
 timer daily "*-*-* $daily:00" true | emit "$unit_dir/$base-daily.timer"
@@ -136,6 +148,7 @@ if [ "$dry" -eq 1 ]; then
   echo "dry run: nothing written. Units would go to $unit_dir"
   exit 0
 fi
+[ -z "$ship" ] || "$here/approve.sh" "$repo" --ship "$ship"
 
 if [ "$health" -eq 0 ] && [ -e "$unit_dir/$base-health.timer" ]; then
   systemctl --user disable --now "$base-health.timer"
@@ -151,6 +164,8 @@ fi
 systemctl --user list-timers "$base-*" --no-pager
 echo "transcripts: ${XDG_STATE_HOME:-$HOME/.local/state}/operate-app/$repo_id/runs/"
 [ -n "$heartbeat" ] || echo "note: no --heartbeat-url; a stopped or failing daily run will go unnoticed" >&2
+[ -n "$ship" ] || [ -e "$settings" ] ||
+  echo "note: no --ship; say how runs ship with approve.sh, or their pushes and merges may be blocked" >&2
 if [ "$health" -gt 0 ]; then
   echo "try it once: systemctl --user start $base-health.service"
 else
