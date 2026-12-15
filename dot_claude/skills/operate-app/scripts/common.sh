@@ -22,6 +22,13 @@ require_runbook() {
   }
 }
 
+# Owner approvals for this checkout's runs, written by approve.sh and passed
+# to the CLI by run.sh. One definition so the two cannot disagree.
+operate_settings() {
+  settings=${OPERATE_APP_SETTINGS:-${XDG_CONFIG_HOME:-$HOME/.config}/operate-app/$repo_id.settings.json}
+  [[ $settings = /* ]] || { echo "settings path must be absolute: $settings" >&2; return 2; }
+}
+
 # Unit values use double quotes. Reject specifiers, expansions and controls
 # rather than implementing a second systemd escaping language.
 unit_value() {

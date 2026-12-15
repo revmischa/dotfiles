@@ -40,7 +40,7 @@ class ScriptsTest(unittest.TestCase):
         self.scripts = self.root / "scripts"
         self.scripts.mkdir()
         source = Path(__file__).resolve().parent
-        for name in ("install-timer.sh", "run.sh", "common.sh"):
+        for name in ("install-timer.sh", "run.sh", "common.sh", "approve.sh"):
             src = source / name
             if not src.exists():
                 src = source / ("executable_" + name)
@@ -313,6 +313,115 @@ class ScriptsTest(unittest.TestCase):
                      ("--permission-mode", "bypassPermissions")):
             with self.subTest(args=args):
                 self.assertEqual(self.install(*args, "--dry-run").returncode, 2)
+
+    def approve(self, *args, repo=None, **env):
+        return self.run_script("approve.sh", repo or self.repo, *args, **env)
+
+    def settings_file(self):
+        files = list((self.root / "config/operate-app").glob("*.settings.json"))
+        return files[0] if files else None
+
+    def test_approve_merge_writes_settings_for_the_permission_check(self):
+        subprocess.run(["git", "-C", str(self.repo), "remote", "add", "origin", "https://user:secret@example.com/o/app.git"], check=True)
+        result = self.approve("--ship", "merge", "--branch", "main", "--approve", 'Pushing "master" to the prod branch')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        doc = json.loads(self.settings_file().read_text())
+        self.assertEqual(self.settings_file().stat().st_mode & 0o777, 0o600)
+        self.assertEqual(doc["autoMode"]["environment"][0], "$defaults")
+        self.assertIn("https://example.com/o/app.git", doc["autoMode"]["environment"][1])
+        self.assertNotIn("secret", self.settings_file().read_text())
+        allow = doc["autoMode"]["allow"]
+        self.assertEqual(allow[0], "$defaults")
+        self.assertEqual(len(allow), 3)
+        self.assertIn("Operate-app merge", allow[1])
+        self.assertIn('Pushing "master" to the prod branch', allow[2])
+        self.assertNotIn("permissions", doc)  # the classifier still reviews every command
+
+    def test_approve_keeps_earlier_approvals_until_reset(self):
+        self.assertEqual(self.approve("--ship", "merge", "--branch", "main", "--approve", "deploy from the prod branch").returncode, 0)
+        self.assertEqual(self.approve("--ship", "push", "--branch", "main", "--approve", "deploy from the prod branch").returncode, 0)
+        allow = json.loads(self.settings_file().read_text())["autoMode"]["allow"]
+        self.assertEqual(sum("deploy from the prod branch" in a for a in allow), 1)
+        self.assertEqual(self.approve("--ship", "pr", "--reset").returncode, 0)
+        self.assertNotIn("allow", json.loads(self.settings_file().read_text())["autoMode"])
+        self.settings_file().write_text("{broken")
+        result = self.approve("--ship", "pr")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--reset", result.stderr)
+        self.assertEqual(self.approve("--ship", "pr", "--reset").returncode, 0)
+
+    def test_approve_modes(self):
+        self.assertEqual(self.approve("--ship", "pr").returncode, 0)
+        doc = json.loads(self.settings_file().read_text())
+        self.assertNotIn("allow", doc["autoMode"])
+        self.assertNotIn("permissions", doc)
+        self.assertEqual(self.approve("--ship", "push", "--branch", "main").returncode, 0)
+        allow = json.loads(self.settings_file().read_text())["autoMode"]["allow"]
+        self.assertTrue(any("Operate-app push" in a and "`main`" in a for a in allow))
+        self.assertTrue(any("Operate-app merge" in a for a in allow))
+
+    def test_approve_rejects_bad_input_and_dry_run_writes_nothing(self):
+        for args in (("--ship", "yolo"), (), ("--ship", "merge"), ("--ship", "push", "--branch", "a b"),
+                     ("--ship", "pr", "--approve", "two\nlines"), ("--ship", "pr", "--approve", " ")):
+            with self.subTest(args=args):
+                self.assertEqual(self.approve(*args).returncode, 2)
+        result = self.approve("--ship", "merge", "--branch", "main", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Operate-app merge", result.stdout)
+        self.assertIsNone(self.settings_file())
+
+    def test_run_passes_settings_and_names_approvals_in_daily_prompt_only(self):
+        self.assertEqual(self.run_agent("daily").returncode, 0)
+        args = json.loads((self.root / "claude.json").read_text())["args"]
+        self.assertNotIn("--settings", args)
+        self.assertNotIn("owner has approved", args[1])
+        self.assertEqual(self.approve("--ship", "merge", "--branch", "main").returncode, 0)
+        self.assertEqual(self.run_agent("daily").returncode, 0)
+        args = json.loads((self.root / "claude.json").read_text())["args"]
+        self.assertEqual(args[2:4], ["--settings", str(self.settings_file())])
+        self.assertIn("owner has approved", args[1])
+        self.assertIn("Operate-app merge", args[1])
+        self.assertNotIn("$defaults", args[1])
+        self.assertEqual(args[-4:], ["--permission-mode", "auto", "--permission-prompts", "none"])
+        self.assertIn("settings=%s" % self.settings_file(), "".join(p.read_text() for p in (self.state() / "runs").glob("*.log")))
+        # Health runs are read-only: they never see the approvals.
+        self.assertEqual(self.run_agent("health").returncode, 0)
+        args = json.loads((self.root / "claude.json").read_text())["args"]
+        self.assertNotIn("--settings", args)
+        self.assertNotIn("owner has approved", args[1])
+
+    def test_run_and_approve_agree_on_a_custom_settings_path(self):
+        custom = self.root / "elsewhere/approvals.json"
+        self.assertEqual(self.approve("--ship", "merge", "--branch", "main", OPERATE_APP_SETTINGS=str(custom)).returncode, 0)
+        self.assertIsNone(self.settings_file())
+        self.assertEqual(self.run_agent("daily", OPERATE_APP_SETTINGS=str(custom)).returncode, 0)
+        args = json.loads((self.root / "claude.json").read_text())["args"]
+        self.assertEqual(args[2:4], ["--settings", str(custom)])
+
+    def test_run_refuses_a_broken_settings_file(self):
+        self.assertEqual(self.approve("--ship", "pr").returncode, 0)
+        self.settings_file().write_text("{not json")
+        result = self.run_agent("daily")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("approve.sh", result.stderr)
+        self.assertFalse((self.root / "claude.json").exists())
+
+    def test_install_ship_writes_settings_and_dry_run_does_not(self):
+        for args in (("--ship", "merge", "--dry-run"), ("--ship", "merge")):  # no origin HEAD in the fixture
+            self.assertEqual(self.install(*args).returncode, 2)
+        self.assertFalse(self.units().exists())
+        self.assertFalse((self.root / "calls").exists())
+        subprocess.run(["git", "-C", str(self.repo), "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk"], check=True)
+        result = self.install("--ship", "merge", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("`trunk`", result.stdout)
+        self.assertIsNone(self.settings_file())
+        result = self.install("--ship", "merge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNotNone(self.settings_file())
+        self.assertNotIn("no --ship", result.stderr)
+        self.assertIn('Environment="OPERATE_APP_SETTINGS=%s"' % self.settings_file(), next(self.units().glob("*-daily.service")).read_text())
+        self.assertIn("no --ship", self.install(repo=self.make_repo("two/app")).stderr)
 
 
 if __name__ == "__main__":

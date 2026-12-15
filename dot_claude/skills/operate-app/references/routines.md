@@ -42,10 +42,20 @@ Setup that makes a schedule run without supervision:
    If it fails, use an HTTPS remote with gh as the credential helper
    (`gh auth setup-git`) or make the SSH agent socket available to user services.
 
+4. **Shipping authority.** Ask the owner once how scheduled runs ship and
+   record the answer in the runbook's Authority table: `pr` (open pull requests
+   and wait for the owner), `merge` (also merge its own pull requests once
+   checks pass) or `push` (also push verified commits to the default branch).
+   Then repeat it to the permission check with `--ship`, or later with
+   `approve.sh`. An owner who won't review pull requests daily needs `merge` or
+   `push`, or the work never reaches users.
+
 ```bash
 ~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --dry-run
 ~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --daily 08:15 --health 6 \
-  --heartbeat-url https://uptime.betterstack.com/api/v1/heartbeat/<id>
+  --heartbeat-url https://uptime.betterstack.com/api/v1/heartbeat/<id> --ship merge
+~/.claude/skills/operate-app/scripts/approve.sh /absolute/repo --ship merge \
+  --approve 'Pushing master to the prod branch, which deploys production'
 ~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --uninstall --dry-run
 ~/.claude/skills/operate-app/scripts/install-timer.sh /absolute/repo --uninstall
 systemctl --user list-timers 'operate-app-*'
@@ -84,6 +94,42 @@ which in practice leaves a scheduled run unable to check anything; use it only
 with a complete allowlist. `--permission-mode` sets it at install time. The mode
 never grants business authority. Never use bypass-permission flags. Inspect `claude --help`
 for the installed CLI before changing invocation options.
+
+### Shipping authority and the permission check
+
+In `auto` mode a classifier reviews each action. It reads the run's prompt, the
+`CLAUDE.md` loaded at start and the `autoMode` rules in user settings. It does
+not read the runbook. Merging without a human review, and pushing or merging to
+a branch that deploys production, are blocked unless the approval is stated
+where the classifier can see it, so a run with full authority in its runbook is
+still stopped, and not on every day. Two more things make it worse:
+
+- `autoMode` is read from user settings, managed settings and `--settings`,
+  never from a repo's `.claude/settings*.json`. An `autoMode.environment` in
+  `~/.claude/settings.json` written for one project applies to every repo on
+  the host. If it names that project as the only trusted repo, every other
+  repo's pushes look like pushes to an outside repository.
+- A permission allow rule matches one command. A push or merge chained after
+  other commands (`git add … && git commit … && git push …`) is judged as a
+  whole. Run the push or merge by itself.
+
+`approve.sh <repo> --ship pr|merge|push` writes
+`~/.config/operate-app/<repo-id>.settings.json`, and the wrapper passes it with
+`--settings` on every run and names the approvals in the daily prompt. The file
+adds this checkout and its remote as trusted source control (keeping the
+built-in defaults) and states the approved merge or push in words. It adds no
+permission allow rules, so the classifier still reviews every command; it just
+knows what the owner approved. Health runs never get the file. Add an
+app-specific approval with `--approve 'the action in words'`, for example a
+push to a `prod` branch or a deploy command run from the host. Name the target:
+the classifier wants the production target spelled out. Earlier `--approve`
+entries are kept; `--reset` starts over. Check the result from the checkout
+with `claude --settings <file> auto-mode config`.
+
+The file repeats an approval; it does not create one. Write it only from an
+owner decision recorded in the runbook, and keep its text no wider than that
+row. If a run is still blocked on an approved action, the update says which
+command; widen the wording of that approval, not the permission mode.
 
 The installer snapshots `PATH` and `XDG_STATE_HOME` into each service and adds
 the token env file, permission mode and heartbeat URL. It does not
@@ -160,8 +206,9 @@ authority. For another scheduler, use the same intent:
 - **Daily:** load this skill and the repo runbook, do the daily pass under the
   Autonomy rules in `SKILL.md`, include weekly work when due, honor standing
   instructions and recorded approvals, save an update, and deliver only through an
-  authorized destination. Ship reviewable work as PRs; leave only merges, deploys
-  and other unapproved actions as concrete proposals.
+  authorized destination. Ship reviewable work as PRs, merge and deploy where
+  the runbook records that authority for scheduled runs, and leave only
+  unapproved actions as concrete proposals.
 - **Health:** load this skill and runbook, perform bounded read-only production
   triage, record health and incidents locally, and notify only through an already
   authorized channel when the interrupt criteria apply. Do not fix, merge or deploy.
@@ -189,11 +236,12 @@ authority. For another scheduler, use the same intent:
 6. **Experiments.** Check guardrails and stop rules. Read out completed experiments;
    do not start another without a measurable question and sufficient traffic.
 7. **Repair and improve.** Prioritize user harm, reproduce, fix and verify within
-   authority. Then ship at least one improvement PR as described under Autonomy
-   in `SKILL.md`: SEO, conversion, UX from the browser walk with screenshots,
-   performance, tests or doc drift. Tend this operation's open PRs first (CI,
-   review comments, conflicts). Record anything blocked once, with the exact
-   change or command needed.
+   authority. Tend this operation's open PRs first: CI, review comments,
+   conflicts, and merging and deploying the ones the runbook lets this run
+   merge. Then work the top of `backlog.md` and ship at least one improvement
+   as described under Autonomy in `SKILL.md`: SEO, conversion, UX from the
+   browser walk with screenshots, performance, tests or doc drift. Record
+   anything blocked once, with the exact change or command needed.
 8. **Browser.** Follow `browser-checks.md` on the applicable stages. Record missing
    browser access as incomplete coverage, not a successful walk.
 9. **Record and report.** Update durable state, the local update, and relevant
@@ -217,6 +265,15 @@ authorized repair task; it is not an implied side effect of the health schedule.
 ## Weekly pass
 
 Add to the daily review, recording what was actually completed:
+
+- Growth review, following `growth-and-revenue.md`: the funnel from landing to
+  the value moment to payment (or to the core action when nothing is sold),
+  this week against the last four. Name the one step losing the most people
+  and what the evidence says about why. Re-rank `backlog.md` so next week's
+  daily slices attack that step, and read out any experiment that reached its
+  stop rule. If a step can't be counted yet, counting it with the analytics
+  already in place is the top item; new tracking, stored identifiers or a new
+  vendor is an owner decision.
 
 - Dependency and security updates: review relevant findings and changes; green
   automated PRs still follow merge authorization. Run focused scans, not an

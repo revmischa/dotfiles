@@ -5,6 +5,8 @@
 #   78  no CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token`)
 #   79  the CLI fell back to Console/API billing or failed to authenticate
 #   80  the agent exited 0 but wrote no update, so nothing was checked
+# Owner approvals written by approve.sh (<config>/operate-app/<repo-id>.settings.json)
+# are passed to the CLI with --settings and named in the daily prompt.
 # Any non-zero exit pings "$OPERATE_APP_HEARTBEAT_URL/fail" when one is set.
 set -euo pipefail
 umask 077
@@ -40,6 +42,26 @@ if [ -n "${OPERATE_APP_CLAUDE_ARGS:-}" ]; then
 fi
 if [ "$mode" = daily ]; then limit=${OPERATE_APP_DAILY_LIMIT:-4h}; else limit=${OPERATE_APP_HEALTH_LIMIT:-45m}; fi
 [[ $limit =~ ^[1-9][0-9]*(s|m|h)$ ]] || { echo 'run limit must be a positive integer followed by s, m or h' >&2; exit 2; }
+# What the owner approved for this checkout's runs, for the permission check.
+# Health runs are read-only and never get it.
+operate_settings
+claude_args=()
+approved=''
+if [ "$mode" != daily ]; then
+  settings=none
+elif [ -f "$settings" ]; then
+  approved=$(python3 - "$settings" <<'PY'
+import json
+import sys
+
+rules = json.load(open(sys.argv[1])).get("autoMode", {}).get("allow", [])
+print(" ".join(r for r in rules if r != "$defaults"))
+PY
+  ) || { echo "unreadable settings file: $settings (rewrite it with approve.sh)" >&2; exit 2; }
+  claude_args+=(--settings "$settings")
+else
+  settings=none
+fi
 heartbeat=${OPERATE_APP_HEARTBEAT_URL:-}
 [ -z "$heartbeat" ] || [[ $heartbeat = https://* ]] || { echo 'OPERATE_APP_HEARTBEAT_URL must be https' >&2; exit 2; }
 
@@ -71,7 +93,8 @@ command -v claude >/dev/null || fail_early 127 'claude is not on PATH'
 
 prompt="Scheduled operate-app $mode run. You are this app's autonomous operator: the owner is busy and not watching, so keep the app healthy and improving without waiting on them. Load the operate-app skill and docs/ops/runbook.md for this checkout and follow its runbook. Honor recorded authorizations and repository instructions; do not bootstrap, install schedules, broaden tool access or bypass approvals. If a permission or credential is missing, record it once and continue every independent check. Before finishing, write a new or updated update file under $state/updates/; a run that writes none is treated as failed. Send reports only to an explicitly authorized destination."
 if [ "$mode" = daily ]; then
-  prompt+=" Follow the daily procedure and the skill's Autonomy section, including the weekly pass when due. Unless an incident takes the whole run, ship at least one evidence-backed improvement as a pull request from an isolated worktree (a fix, SEO, UX with screenshots, conversion, performance, tests or doc drift). Merge or deploy only where the runbook records that authority."
+  prompt+=" Follow the daily procedure and the skill's Autonomy section, including the weekly pass when due. Unless an incident takes the whole run, ship at least one evidence-backed improvement as a pull request from an isolated worktree (a fix, SEO, UX with screenshots, conversion, performance, tests or doc drift). Merge and deploy your own finished work where the runbook records that authority for scheduled runs, in this run; otherwise leave the pull request open."
+  [ -z "$approved" ] || prompt+=" The owner has approved the following for this scheduled run, within the runbook's limits. $approved"
 else
   prompt+=" Follow the bounded health procedure: URLs, alarms, error aggregates since the last completed check and scheduled smoke. Keep production access read-only: do not fix, merge, deploy or perform containment mutations. Record incidents for the next daily run. Stay quiet unless an authorized urgent notification is needed."
 fi
@@ -85,10 +108,10 @@ billing_problem() { grep -qE "$billing_line" "$log"; }
 auth_problem() { grep -qE "$auth_line" "$log"; }
 marker=$(mktemp "$state/runs/.start-XXXXXXXX")
 cd -- "$repo"
-echo "== operate-app $mode repo=$repo start=$(date -u +%FT%TZ) limit=$limit permission=$permission" >>"$log"
+echo "== operate-app $mode repo=$repo start=$(date -u +%FT%TZ) limit=$limit permission=$permission settings=$settings" >>"$log"
 status=0
 timeout --signal=TERM --kill-after=60s "$limit" \
-  claude -p "$prompt" --permission-mode "$permission" --permission-prompts none </dev/null >>"$log" 2>&1 &
+  claude -p "$prompt" ${claude_args[@]+"${claude_args[@]}"} --permission-mode "$permission" --permission-prompts none </dev/null >>"$log" 2>&1 &
 agent=$!
 while kill -0 "$agent" 2>/dev/null; do
   if billing_problem; then kill -TERM "$agent" 2>/dev/null || true; break; fi
