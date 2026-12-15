@@ -4,14 +4,18 @@ set -euo pipefail
 umask 077
 
 usage() {
-  echo 'usage: install-timer.sh <repo> [--daily HH:MM] [--health 0|1|2|3|4|6|8|12|24] [--dry-run] [--uninstall]'
+  echo 'usage: install-timer.sh <repo> [--daily HH:MM] [--health 0|1|2|3|4|6|8|12|24]'
+  echo '         [--heartbeat-url URL] [--health-heartbeat-url URL] [--permission-mode MODE] [--dry-run] [--uninstall]'
 }
 fail() { echo "$*" >&2; exit 2; }
-repo='' daily=09:30 health=3 dry=0 uninstall=0
+repo='' daily=09:30 health=3 dry=0 uninstall=0 heartbeat='' health_heartbeat='' permission=auto
 while [ $# -gt 0 ]; do
   case "$1" in
     --daily) [ $# -ge 2 ] || fail '--daily needs HH:MM'; daily=$2; shift 2 ;;
     --health) [ $# -ge 2 ] || fail '--health needs a number of hours'; health=$2; shift 2 ;;
+    --heartbeat-url) [ $# -ge 2 ] || fail '--heartbeat-url needs a URL'; heartbeat=$2; shift 2 ;;
+    --health-heartbeat-url) [ $# -ge 2 ] || fail '--health-heartbeat-url needs a URL'; health_heartbeat=$2; shift 2 ;;
+    --permission-mode) [ $# -ge 2 ] || fail '--permission-mode needs a mode'; permission=$2; shift 2 ;;
     --dry-run) dry=1; shift ;;
     --uninstall) uninstall=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -22,6 +26,10 @@ done
 [ -n "$repo" ] || { usage >&2; exit 2; }
 [[ $daily =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || fail '--daily must be HH:MM'
 case "$health" in 0|1|2|3|4|6|8|12|24) ;; *) fail '--health must be 0 or a divisor of 24 without leading zeroes' ;; esac
+case "$permission" in dontAsk|auto|acceptEdits) ;; *) fail '--permission-mode must be auto, dontAsk or acceptEdits' ;; esac
+for url in "$heartbeat" "$health_heartbeat"; do
+  [ -z "$url" ] || [[ $url =~ ^https://[A-Za-z0-9./_-]+$ ]] || fail "heartbeat URL must be https with no query: $url"
+done
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=common.sh
@@ -55,9 +63,22 @@ unit_value "$PATH"
 state_home=${XDG_STATE_HOME:-$HOME/.local/state}
 [[ $state_home = /* ]] || fail 'XDG_STATE_HOME must be absolute'
 unit_value "$state_home"
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+env_file=$config_home/operate-app.env
+unit_value "$env_file"
+# Runs need a long-lived subscription token; a claude.ai login expires and the
+# CLI then falls back to Console billing. Refuse to install a schedule that
+# would fail or bill API credits on its first run.
+if ! grep -qE '^CLAUDE_CODE_OAUTH_TOKEN=.+' "$env_file" 2>/dev/null; then
+  msg="no CLAUDE_CODE_OAUTH_TOKEN in $env_file. Run \`claude setup-token\`, then:
+  printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\\n' '<token>' > $env_file && chmod 600 $env_file"
+  [ "$dry" -eq 1 ] && echo "warning: $msg" >&2 || fail "$msg"
+fi
 [ "$dry" -eq 1 ] || [ -x "$run" ] || fail "missing executable: $run; apply the skill with chezmoi first"
 
-service() { # kind limit
+service() { # kind limit heartbeat
+  local hb_line='# no heartbeat: pass --heartbeat-url'
+  [ -z "$3" ] || hb_line="Environment=\"OPERATE_APP_HEARTBEAT_URL=$3\""
   cat <<UNIT
 [Unit]
 Description=operate-app $1 run for $repo_id
@@ -68,6 +89,10 @@ Type=oneshot
 ExecStart="$run" "$repo" $1
 Environment="PATH=$PATH"
 Environment="XDG_STATE_HOME=$state_home"
+Environment="OPERATE_APP_ENV_FILE=$env_file"
+Environment="OPERATE_APP_PERMISSION_MODE=$permission"
+EnvironmentFile=-$env_file
+$hb_line
 UMask=0077
 TimeoutStartSec=$2
 Nice=5
@@ -99,10 +124,10 @@ emit() {
 }
 
 [ "$dry" -eq 1 ] || mkdir -p -- "$unit_dir"
-service daily 5h | emit "$unit_dir/$base-daily.service"
+service daily 5h "$heartbeat" | emit "$unit_dir/$base-daily.service"
 timer daily "*-*-* $daily:00" true | emit "$unit_dir/$base-daily.timer"
 if [ "$health" -gt 0 ]; then
-  service health 1h | emit "$unit_dir/$base-health.service"
+  service health 1h "$health_heartbeat" | emit "$unit_dir/$base-health.service"
   health_hour="0/$health"
   [ "$health" -ne 24 ] || health_hour=00
   timer health "*-*-* $health_hour:17:00" false | emit "$unit_dir/$base-health.timer"
@@ -125,6 +150,7 @@ if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != yes ];
 fi
 systemctl --user list-timers "$base-*" --no-pager
 echo "transcripts: ${XDG_STATE_HOME:-$HOME/.local/state}/operate-app/$repo_id/runs/"
+[ -n "$heartbeat" ] || echo "note: no --heartbeat-url; a stopped or failing daily run will go unnoticed" >&2
 if [ "$health" -gt 0 ]; then
   echo "try it once: systemctl --user start $base-health.service"
 else
