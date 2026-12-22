@@ -266,14 +266,16 @@ authorized repair task; it is not an implied side effect of the health schedule.
 
 Add to the daily review, recording what was actually completed:
 
-- Growth review, following `growth-and-revenue.md`: the funnel from landing to
+- Growth review, using the `operate-analytics` skill (`read`, with an `audit`
+  first when the last one is over 30 days old) and `growth-and-revenue.md`: the funnel from landing to
   the value moment to payment (or to the core action when nothing is sold),
   this week against the last four. Name the one step losing the most people
   and what the evidence says about why. Re-rank `backlog.md` so next week's
   daily slices attack that step, and read out any experiment that reached its
   stop rule. If a step can't be counted yet, counting it with the analytics
-  already in place is the top item; new tracking, stored identifiers or a new
-  vendor is an owner decision.
+  already in place is the top item. New events need the runbook's product-events
+  row; authority to merge or push doesn't cover them. Stored identifiers or a new
+  vendor are always an owner decision.
 
 - Dependency and security updates: review relevant findings and changes; green
   automated PRs still follow merge authorization. Run focused scans, not an

@@ -17,7 +17,10 @@ Write these in `docs/ops/metrics.md` before running anything:
   calls), and what a paying user is worth so far.
 - **Who pays and why,** from what paying users did before paying (aggregates).
 
-If a step cannot be counted, instrument it; that is the first "experiment".
+If a step cannot be counted, instrument it; that is the first "experiment". The
+`operate-analytics` skill covers which events to add, how to deliver them and how
+to read them. New events need the runbook's product-events row; approval to ship
+is not approval to collect.
 
 ## Where ideas come from
 

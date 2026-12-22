@@ -133,6 +133,7 @@ migrating it to match an example. Verify installed APIs against official docs.
 | [Growth and revenue](references/growth-and-revenue.md) | Reviewing funnels, experiments or payments |
 | [Legal and liability](references/legal-and-liability.md) | A change affects data, claims, licences or obligations |
 | [Architecture and cost](references/architecture-and-cost.md) | Reviewing cost, reliability or maintainability |
+| [operate-analytics](../operate-analytics/SKILL.md) (companion skill) | Deciding what to improve, finding where users or search traffic are lost, or adding events, funnels and Search Console reporting |
 
 ## Bootstrap
 
@@ -143,7 +144,8 @@ migrating it to match an example. Verify installed APIs against official docs.
    unavailable; lack of access is not evidence that production is healthy.
 3. Establish available seven- and thirty-day baselines: traffic, funnel, errors,
    latency, cost and revenue where applicable. Record sources, windows, filters
-   and gaps in `docs/ops/metrics.md`.
+   and gaps in `docs/ops/metrics.md`. Run the `operate-analytics` audit for what
+   the app can't measure yet, and ask the owner about the product-events row.
 4. Prioritize gaps that prevent or detect user harm: required CI, production-build
    smoke, stage-specific smoke, a verified rollback path, safe logs and alarms.
    Prepare small changes and previews before requesting any required approval.

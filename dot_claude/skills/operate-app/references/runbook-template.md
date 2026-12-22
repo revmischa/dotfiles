@@ -5,7 +5,8 @@ the first file every run reads, so keep it short and current. No secrets, no
 personal data: name where a credential lives, never its value.
 
 Create beside it: `metrics.md` (definitions, baselines, budgets), `backlog.md`
-(ranked, with evidence), `decisions.md` (dated, with how to undo), and
+(ranked, with evidence), `decisions.md` (dated, with how to undo), `analytics.md`
+(what is measured and what isn't; template in the `operate-analytics` skill), and
 `experiments/` (one file each).
 
 ```markdown
@@ -31,13 +32,14 @@ money (or does not yet). Existing compatibility requirements.
 | Deploy / rollback / production writes | | unapproved until recorded | |
 | Scheduled runs: how they ship (PRs for review, merge their own PRs after checks, or push to the default branch) | | unapproved until recorded | |
 | Scheduled runs: reversible changes inside the budget (alarms, smoke checks, logging, copy) | | unapproved until recorded | |
+| Scheduled runs: add first-party product events (a fixed name and details from a fixed list, such as placement, step, reason, channel or landing-page type, stored with the time, normalized path, device class and country, or counted from request lines in access logs the app already keeps) | | unapproved until recorded | No new cookie, browser storage, stored identifier, link to an account, vendor, free text or user content; nothing the privacy page doesn't already describe |
 | Recurring schedule and execution policy | | unapproved until recorded | |
 | External reports / urgent notices | | unapproved until recorded | |
 | Spend / restore drills / cleanup | | unapproved until recorded | |
 
 Record actual owner decisions, not inferred permission. Preserve requirements for
 recent confirmation. Prepare blocked actions; continue independent authorized work.
-Ask the owner the two scheduled-run rows at bootstrap, before installing a
+Ask the owner the three scheduled-run rows at bootstrap, before installing a
 schedule: a run that may only open PRs needs an owner who reviews them, or its
 work never reaches users.
 
