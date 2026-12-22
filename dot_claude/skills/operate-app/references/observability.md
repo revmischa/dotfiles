@@ -88,7 +88,9 @@ that deserve a graph or an alarm, an EMF metric.
 Instrument the funnel end to end before anything else: landed, saw the core
 feature, started the core action, finished it, saw the result, the follow-up
 actions (share, save, sign up), paywall seen, checkout started, paid, came back.
-For each failure the user can see, an event with a reason code.
+For each failure the user can see, an event with a reason code. See the
+`operate-analytics` skill for naming, delivery, exclusions and the read path. New
+events need the runbook's product-events row or the owner's approval.
 
 ## Custom metrics
 
