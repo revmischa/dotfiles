@@ -102,13 +102,12 @@ for the next daily run.
 - **Decide what is yours; ask once for the rest.** A choice that is reversible,
   inside the runbook's authority and inside its cost limit is the operator's:
   make it, record it in `decisions.md` with how to undo it, and mention it in
-  the update. Do not list it as a question. Owner decisions are the ones under
-  Authority and limits that the runbook does not cover. Keep those in
-  `state.json` with the date first raised, a recommended default and the exact
-  approval that would settle it. Repeat one only when it changes or blocks new
-  work; otherwise list them in a single line and keep working on everything
-  that doesn't depend on them. Once a week, say in one line what each open
-  decision is costing.
+  the update, not as a question. Owner decisions are the ones under Authority
+  and limits that the runbook does not cover. Keep them in `state.json`, not
+  only in the update, and close each one once it is settled, wherever that
+  happened (see Owner decisions in `routines.md`). Explain a decision once, then
+  list open ones in a single line unless one changes or blocks new work. Once a
+  week, say what each is costing.
 - **Fix your own blockers where you can.** Missing docs, a broken smoke script
   or an outdated runbook entry are yours to fix by PR. Missing credentials or
   spend are the owner's: record the exact command or setting needed, once. A
@@ -158,9 +157,8 @@ migrating it to match an example. Verify installed APIs against official docs.
    --dry-run` plus `gh auth status` succeeding from the service environment,
    and the owner's choice of how runs ship (`pr`, `merge` or `push`) recorded in
    the runbook and passed to `approve.sh` or the installer's `--ship`.
-6. Report coverage, baseline, fixes, unverified checks, schedules actually active,
-   backlog and the remaining owner decisions. An incomplete bootstrap is visible
-   state, not a reason to abandon independent work.
+6. Report coverage, baseline, fixes, unverified checks, active schedules, backlog
+   and open owner decisions.
 
 ## Fixing a production defect
 
@@ -186,23 +184,25 @@ migrating it to match an example. Verify installed APIs against official docs.
 Do not start an experiment without evidence. Prioritize incidents by impact;
 finish a bounded useful slice and record the rest. Outside incidents, a daily
 run ships at least one improvement PR (see Autonomy); a no-change day needs a
-stated reason, such as a deploy freeze, a full queue of open PRs, or repository
-rules that don't allow unattended PRs.
+stated reason, such as a deploy freeze or a full queue of open PRs.
 
 ## Reporting
 
 Write for an owner reading cold on a phone. Keep the daily update around 250 words:
 
-1. Health and the key metric against baseline, with freshness and missing coverage.
+1. Any new owner decisions, with a recommendation and the reply that settles it.
+   Then health and the key metric against baseline, with freshness and gaps.
 2. Changes verified, proposed, merged and deployed, distinguished accurately.
 3. Usage and revenue: window, timezone, source, filters and counts at low volume.
 4. New, resolved and open incidents; experiments and their evidence.
-5. Next work and owner decisions, each with a recommendation and interim action.
+5. Next work, and one line of decisions still open.
+
+Before writing "zero", "unused", "safe to delete" or "no alarms", do the matching
+check under Check before you claim in `routines.md`.
 
 Save the update locally first. Send externally only to a destination authorized
-by the owner; a channel name alone is not approval. Include the required agent
-attribution. Record successful delivery to avoid repeating an update. If sending
-fails or is unauthorized, report the local file path.
+by the owner; a channel name alone is not approval. Include any required agent
+attribution. Record delivery to avoid repeats. If unsent, report the file path.
 
 Interrupt through an authorized channel for an unrecovered outage, rollback,
 suspected exposure, legal demand or decision with a deadline. Persist incident
@@ -231,6 +231,6 @@ Preview with `chezmoi diff --recursive --exclude scripts ~/.claude/skills/operat
 `chezmoi apply --exclude scripts ~/.claude/skills/operate-app` within the requested scope.
 
 Keep app-specific lessons in that app's runbook. Add general guidance here only
-when it changes a future operator's decisions. Run `python3 scripts/test_scripts.py` from this skill directory after changing
-automation, and walk realistic modes with an independent
-reader after changing its authority or workflow.
+when it changes a future operator's decisions. After changing automation, run
+`python3 scripts/test_scripts.py` from this skill directory; after changing
+authority or workflow, have an independent reader walk realistic modes.

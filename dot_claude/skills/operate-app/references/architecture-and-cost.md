@@ -103,7 +103,9 @@ the CDN and function URL actually deliver.
   split it.
 - **Delete.** Dead code, unused exports, unused dependencies and flags for
   finished experiments are removed weekly. Hiding or removing something users
-  have is the owner's call; removing code nobody can reach is yours.
+  have is the owner's call; removing code nobody can reach is yours. Tables,
+  buckets and other stored data are the owner's, after the "unused" check in
+  `routines.md`.
 - **Few dependencies.** Each one is an upgrade, an audit and a licence. Prefer
   the platform and twenty lines of your own.
 - **Infra as code only.** No console changes; a weekly preview against prod shows

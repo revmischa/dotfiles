@@ -69,10 +69,10 @@ and the manual test command. Names include a hash of the canonical repo path so
 repositories sharing a basename stay separate.
 
 The wrapper locks the repo's state directory, starts `claude -p` in that checkout,
-and limits runtime (daily four hours, health 45 minutes). A run finding the lock
-held is recorded as skipped, not queued. Transcript retention is bounded. Inspect
-both the transcript and `journalctl --user -u <service>` for failures that occur
-before logging starts.
+and limits runtime (daily four hours, health 45 minutes, including any wait for a
+usage limit to reset). A run finding the lock held is recorded as skipped, not
+queued. Transcript retention is bounded. Inspect both the transcript and
+`journalctl --user -u <service>` for failures that occur before logging starts.
 
 The wrapper turns silent failures into failed runs:
 
@@ -81,12 +81,21 @@ The wrapper turns silent failures into failed runs:
 | 78 | No `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, update the env file |
 | 79 | Sign-in failed or the CLI fell back to Console billing; the run is stopped | Same |
 | 80 | The agent exited 0 but wrote no update, so it checked nothing | Read the transcript; usually denied tools |
+| 81 | The Claude subscription's usage limit stopped the run; `resets=` in the transcript says until when | See below |
 | 124 | Hit the run limit | Narrow the work or raise the limit |
 
-It also unsets `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and the Bedrock, Vertex
-and Foundry switches so the run uses the subscription token. An `apiKeyHelper`
-in Claude settings still wins over the token; don't configure one on an operator
-host.
+On a usage limit the wrapper waits for the reset, plus 1 to 20 minutes that differ
+by repo, and tries once more if at least a quarter of the run limit would be
+left; otherwise it exits 81 at once. Every
+run and session on a subscription shares the same limits. If 81 keeps coming
+back, space the timers out and move them to hours when nobody is working. When
+the message names a model, only that model is used up: choose another in Claude
+settings.
+
+The wrapper also unsets `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` and the
+Bedrock, Vertex and Foundry switches so the run uses the subscription token. An
+`apiKeyHelper` in Claude settings still wins over the token; don't configure one
+on an operator host.
 
 The permission default is `auto`: the run can use its tools while the auto-mode
 classifier blocks risky actions. `dontAsk` denies every tool not already allowed,
@@ -186,6 +195,7 @@ Record only operational metadata, never secrets, personal data or raw payloads:
 - last successful query end time per source and stage;
 - last completed daily and weekly pass;
 - open incident fingerprints, first/last seen, severity and recovery status;
+- open and settled owner decisions, as described below;
 - notification destination, last delivered fingerprint/time and failed delivery;
 - current run's completed steps, pending work and proposed/merged/deployed revision.
 
@@ -197,6 +207,30 @@ notification is not delivered; retry within the approved channel's limits. Recor
 credential expiry once, then probe quietly and notify on recovery or changed impact.
 Interactive mutating runs must coordinate with the scheduled runner before writing
 shared state. `status` reads state without acquiring a writing role or changing it.
+
+### Owner decisions
+
+An update is read once, so a decision that lives only there gets lost.
+`owner_decisions` in `state.json` is the list; the update quotes it. Each entry
+has `id`, `raised` (date), `ask`, `recommendation` and `approval` (the exact
+reply or action that settles it). If the file keeps decisions under another key,
+move them here. The owner, or a session that reports to them, can read the list
+for every app on the host:
+
+```bash
+jq -r '.owner_decisions[]? | [(input_filename | split("/")[-2]), .raised, (.ask // .id), .approval] | @tsv' \
+  ~/.local/state/operate-app/*/state.json
+```
+
+- **Before asking,** look for the answer in what the run may already read. A
+  server log can settle what an analytics tool can't.
+- **Before listing,** check that each one is still open: the runbook's Authority
+  table, `decisions.md`, pull requests merged since, and the setting itself.
+  Answers often arrive in another session.
+- **When settled,** move it to `owner_decisions_closed` with the date and how, and
+  leave it out of the update. A session that gets an answer from the owner
+  records it in the runbook or `decisions.md` the same day, so the next run finds
+  it.
 
 ## Prompts
 
@@ -216,12 +250,15 @@ authority. For another scheduler, use the same intent:
 ## Daily run
 
 1. **Resume.** Read runbook, previous update and state. Check the actual deployed
-   revision and unfinished work; do not infer completion from yesterday's plan.
+   revision and unfinished work; do not infer completion from yesterday's plan or
+   from an update still marked in progress. Close owner decisions that have been
+   settled. After missed runs, cover the whole gap, not just the last day.
 2. **Schedules.** Inspect owned schedules and their last results, including missed
    or skipped runs. Renew only an authorized expiring schedule.
 3. **Health.** Check each URL's expected status with a bounded timeout, health and
-   release response, alarms, last deploy and scheduled smoke history. A recovered
-   smoke failure still needs triage. Select the correct account, region and stage.
+   release response, alarm history since the last check, last deploy and
+   scheduled smoke history. A recovered smoke failure still needs triage. Select
+   the correct account, region and stage.
 4. **Errors.** Read backend errors, timeouts, throttles and queue age; frontend
    sanitized signatures and failed calls; CDN errors, database signals, quota and
    expiry warnings, and available cost data. Aggregate by release, route and code.
@@ -246,14 +283,15 @@ authority. For another scheduler, use the same intent:
    browser access as incomplete coverage, not a successful walk.
 9. **Record and report.** Update durable state, the local update, and relevant
    runbook, backlog, baseline and experiment files. Documentation changes use the
-   normal review path; routine timestamps belong in local state. Report using
+   normal review path; routine timestamps belong in local state. Finish the update
+   after the post-deploy watch, with its result in place of "pending". Report using
    `SKILL.md` and record delivery separately from completion of the work.
 
 ## Health check
 
 Aim for five minutes of read-only triage: URLs, expected release, alarms, recent
-error aggregates, invocation counts, scheduled smoke and stale monitoring. An
-empty query is meaningful only if the query succeeded and traffic was expected.
+error aggregates, invocation counts, scheduled smoke and stale monitoring. Check
+an empty result as described under Check before you claim.
 Known noise may be excluded only within its documented conditions and expiry;
 a changed volume, release or impact reopens it.
 
@@ -314,11 +352,31 @@ state, renew timers, repair defects or deliver to an external channel.
 - Rank improvements by observed impact, evidence and effort. If measurement is
   inadequate, improve it within the approved data policy; do not invent a finding.
 
+## Check before you claim
+
+- **"Zero" or "none".** Run the same query where the answer can't be zero: a wider
+  window, a common event, or no filter. Look at the raw rows, not only the parsed
+  number. If that is empty too, the query, field name, access or parsing is
+  wrong, or this source never recorded it. Report "unknown" and try another source.
+- **"Unused" or "safe to delete".** Finding no caller in the code isn't enough. Read
+  the resource's own counters for at least 14 days: reads and writes, index
+  scans, requests, last access, in every stage. Any use you can't explain means
+  it is in use. Report what you measured ("no reads in 14 days, from ..."). Before
+  proposing deletion, also check what depends on it, whether a copy exists, and
+  whether removing it from the infrastructure code deletes the data. Deleting it
+  is still an owner decision.
+- **"No alarms".** The current state only describes now. An alarm that fired and
+  recovered between runs reads OK, so read the alarm history.
+
 ## Interrupted or failed runs
 
 Persist progress before a long phase; a killed process may not get a final write.
 On resume, reconcile open PRs, CI and actual deployed revisions before retrying
 mutations. Never retry a payment, message or deploy merely because its response
 was lost. If one source or credential fails, complete independent checks and mark
-the gap. Red CI on main blocks promotion. Follow `SKILL.md` stop conditions for
-incidents; rollback remains subject to its recorded authority and compatibility.
+the gap. Red CI on main blocks promotion. CI jobs that fail in seconds without
+running a step, such as on a billing or spending limit, say nothing about the
+code: don't keep retrying, raise it once with the owner, and use the runbook's
+local gate and deploy path if it has one. Rerun what was blocked once CI is
+back. Follow `SKILL.md` stop conditions for incidents; rollback remains subject
+to its recorded authority and compatibility.

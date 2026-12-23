@@ -14,13 +14,11 @@ command and trust the answer:
 - Did they get what they came for, and did they come back?
 - Did the last change help?
 
-More events are not the goal. An event earns its place by answering a question
-that changes what gets built.
+An event earns its place by answering a question that changes what gets built.
 
-This is part of the operate package. Authority, limits, state, reporting and
-shipping follow `operate-app` and the repo's `docs/ops/runbook.md`; this skill
-describes work, not permission. Read both first when working on an app that has
-a runbook.
+Authority, limits, state, reporting and shipping follow `operate-app` and the
+repo's `docs/ops/runbook.md`; this skill describes work, not permission. Read
+both first when the app has a runbook.
 
 ## Modes
 
@@ -32,7 +30,7 @@ a runbook.
 
 With no argument: `audit` if there is no `docs/ops/analytics.md` or its last audit
 is over 30 days old, otherwise `read`. A direct question ("is anyone using X?")
-is always `read`; answer it first and note gaps after.
+is always `read`.
 
 ## The bar
 
@@ -66,9 +64,8 @@ good only if you ran the read path and got a believable number today.
    prompt, wall and failure a user can meet. Compare that list with the events.
    The code tells you what is counted; only the walk tells you what isn't.
    - On production, intercept and abort event, tag and error requests and log
-     their payloads. That shows what each step sends without adding browser events.
-     The page load itself still lands in access logs, so for an app that counts
-     from those, use its test marker or walk on dev.
+     their payloads. The page load itself still lands in access logs, so for an
+     app that counts from those, use its test marker or walk on dev.
      Don't submit forms, sign in or trigger emails there; read those paths in the
      code or walk them on dev. `operate-app`'s `browser-checks.md` applies.
    - On dev or locally, follow a tagged visit (`?utm_source=...`) through one
@@ -86,12 +83,11 @@ good only if you ran the read path and got a believable number today.
    [the plan template](references/plan-template.md). Rank gaps by the decision
    they block: a missing count on the funnel's largest loss comes before
    everything else, then the read path, then anything untrustworthy.
-6. **Put what needs approval in one request.** With the owner present, ask in the
-   session. In an unattended run, record it as an owner decision in `state.json`
-   and the update; send nothing extra. See Authority.
+6. **Put what needs approval in one request.** An unattended run records it as an
+   owner decision and sends nothing extra. See Authority.
 
-Do not rewrite a working setup to match this file. Two sources that disagree for
-a known reason are fine when the reason is written down.
+Do not rewrite a working setup to match this file. Two sources may disagree if
+the reason is written down.
 
 ## Instrument
 
@@ -100,6 +96,10 @@ runbook's product-events row (see Authority) and check that this event fits it.
 If there is no row or it doesn't fit, stop at a written proposal: the names,
 details and questions, in the backlog and as an owner decision. Don't open a pull
 request for it, since a later run with merge authority could ship it.
+
+**The row covers the app's own counter only.** Before adding an event, read what
+the tracking function calls: many forward every event to GA4 or another vendor.
+If this one does, send the event by a path that doesn't, adding one if needed.
 
 Follow [instrumentation](references/instrumentation.md). One gap per change:
 
@@ -110,8 +110,8 @@ Follow [instrumentation](references/instrumentation.md). One gap per change:
    path and the dashboard together. An event nobody can read is not finished.
 4. Test the parts that break silently: the lists match, the detail is bounded,
    the event survives leaving the page, repeats count as intended.
-5. Do the action on dev a known number of times and see that number. With no dev
-   stage, run locally and check the captured request and the aggregation.
+5. Do the action on dev (or locally, with no dev stage) a known number of times.
+   See that number in the read path, and no request to a vendor carrying the event.
 6. Record the event, its start date and its definition in `docs/ops/analytics.md`.
 7. After deploy, check that real events arrive within a day. Then set the date
    when there will be enough to read.
@@ -123,7 +123,7 @@ the app gets or wants search traffic. In the weekly pass:
 
 1. Run the read path and Search Console for the week and the one before it, with
    the last four weeks for context where the source keeps them.
-2. Check freshness and filters before looking at any change.
+2. Check freshness, filters and any zero before looking at a change.
 3. Name the step that loses the most people, and split it by device, channel and
    landing page as far as the data allows. Say which splits it can't give.
 4. Explain it: walk that step on the device where it leaks, look at the failures
@@ -135,8 +135,8 @@ the app gets or wants search traffic. In the weekly pass:
    what was learned.
 7. List what you wanted to know and couldn't. That is the next `instrument` item.
 
-A reading that ends in a table of numbers is unfinished. It ends in a ranked
-change, or in the statement that nothing here justifies one.
+A reading ends in a ranked change, or in the statement that nothing here
+justifies one, never in a table of numbers.
 
 ## Authority and privacy
 
@@ -146,19 +146,20 @@ its source in the runbook's Authority table in these words:
 
 > Scheduled runs may add first-party product events: a fixed name and details
 > from a fixed list (such as placement, step, reason, channel or landing-page
-> type), stored with the time, normalized path, device class and country, or
-> counted from request lines in access logs the app already keeps. No new cookie,
-> browser storage, stored identifier, link to an account, vendor, free text or
+> type), stored only in the app's own counter with the time, normalized path,
+> device class and country, or counted from request lines in access logs the app
+> already keeps. Nothing sent to Google Analytics or any other vendor. No new
+> cookie, browser storage, stored identifier, link to an account, free text or
 > user content, and nothing the privacy page doesn't already describe.
 
 Events under this row count actions, not people. Unique visitors need a separate
 choice, such as a hash that changes daily; put it to the owner with what it would
 answer.
 
-Without that row, prepare the events as one proposal listing each name, detail
-and question, and carry on with what existing data can answer. Everything the
-row excludes stays a separate owner decision. So do session recording, heatmaps,
-fingerprinting, linking visits across days, changes to consent, and privacy text.
+Without that row, propose the events together and carry on with what existing data
+can answer. Everything the row excludes stays a separate owner decision. So do
+session recording, heatmaps, fingerprinting, linking visits across days, changes
+to consent, and privacy text.
 
 Always:
 

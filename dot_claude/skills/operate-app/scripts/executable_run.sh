@@ -5,6 +5,9 @@
 #   78  no CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token`)
 #   79  the CLI fell back to Console/API billing or failed to authenticate
 #   80  the agent exited 0 but wrote no update, so nothing was checked
+#   81  the subscription's usage limit stopped the run. The log has the reset
+#       time. The run waits and tries once more if the reset leaves at least a
+#       quarter of the run limit.
 # Owner approvals written by approve.sh (<config>/operate-app/<repo-id>.settings.json)
 # are passed to the CLI with --settings and named in the daily prompt.
 # Any non-zero exit pings "$OPERATE_APP_HEARTBEAT_URL/fail" when one is set.
@@ -106,21 +109,79 @@ billing_line='^Warning: .*usage is billed to .*\(Claude Console\)'
 auth_line='^(Failed to authenticate|Invalid API key|API Error: 401)'
 billing_problem() { grep -qE "$billing_line" "$log"; }
 auth_problem() { grep -qE "$auth_line" "$log"; }
+
+# "You've hit your 5-hour limit · resets 2:10am (America/Los_Angeles) · ..."
+# "You've hit your <model> limit · resets Dec 23, 10am (America/Los_Angeles). ..."
+limit_line="^You('|’)ve hit your .*limit"
+usage_limit() { # prints the last such line this attempt wrote
+  tail -c "+$((attempt_start + 1))" "$log" | grep -E "$limit_line" | tail -n 1 | grep .
+}
+reset_epoch() { # limit-line now; prints the reset time, or fails if it can't be read
+  local re='resets (([A-Z][a-z]{2} [0-9]{1,2}), )?([0-9]{1,2}(:[0-9]{2})?[ap]m) \(([A-Za-z0-9_+/-]+)\)' day clock zone at
+  [[ $1 =~ $re ]] || return 1
+  day=${BASH_REMATCH[2]} clock=${BASH_REMATCH[3]} zone=${BASH_REMATCH[5]}
+  # date silently reads an unknown zone as UTC.
+  [ -f "/usr/share/zoneinfo/$zone" ] || return 1
+  at=$(TZ=$zone date -d "$day $clock" +%s 2>/dev/null) || return 1
+  # A time that has passed means tomorrow, or next year for a date, unless it
+  # only just passed.
+  if [ "$at" -lt $(($2 - 600)) ]; then
+    at=$(TZ=$zone date -d "${day:-tomorrow} $clock${day:+ next year}" +%s) || return 1
+  fi
+  echo "$at"
+}
+
+run_agent() { # prompt seconds; sets status
+  attempt_start=$(stat -c %s "$log")
+  status=0
+  timeout --signal=TERM --kill-after=60s "$2" \
+    claude -p "$1" ${claude_args[@]+"${claude_args[@]}"} --permission-mode "$permission" --permission-prompts none </dev/null >>"$log" 2>&1 &
+  local agent=$!
+  while kill -0 "$agent" 2>/dev/null; do
+    if billing_problem; then kill -TERM "$agent" 2>/dev/null || true; break; fi
+    sleep 1
+  done
+  wait "$agent" || status=$?
+}
+
+case "$limit" in *h) limit_s=$((${limit%h} * 3600)) ;; *m) limit_s=$((${limit%m} * 60)) ;; *) limit_s=${limit%s} ;; esac
 marker=$(mktemp "$state/runs/.start-XXXXXXXX")
 cd -- "$repo"
+deadline=$(($(date +%s) + limit_s))
 echo "== operate-app $mode repo=$repo start=$(date -u +%FT%TZ) limit=$limit permission=$permission settings=$settings" >>"$log"
-status=0
-timeout --signal=TERM --kill-after=60s "$limit" \
-  claude -p "$prompt" ${claude_args[@]+"${claude_args[@]}"} --permission-mode "$permission" --permission-prompts none </dev/null >>"$log" 2>&1 &
-agent=$!
-while kill -0 "$agent" 2>/dev/null; do
-  if billing_problem; then kill -TERM "$agent" 2>/dev/null || true; break; fi
-  sleep 1
+run_agent "$prompt" "$limit_s"
+limited=''
+# Runs stopped by the same limit would all start again at the reset, so each repo
+# waits its own 1 to 20 minutes more.
+after_reset=$((60 * (1 + $(printf %s "$repo_id" | cksum | cut -d' ' -f1) % 20)))
+for attempt in 1 2; do
+  # 124 is the run limit; a sign-in problem is reported as such below.
+  if [ "$status" -eq 0 ] || [ "$status" -eq 124 ] || billing_problem || ! limited=$(usage_limit); then
+    limited=''
+    break
+  fi
+  now=$(date +%s)
+  if reset=$(reset_epoch "$limited" "$now"); then
+    resets=$(date -u -d "@$reset" +%FT%TZ)
+  else
+    reset='' resets=unknown
+  fi
+  if [ "$attempt" -eq 2 ] || [ -z "$reset" ] || [ $((reset + after_reset + limit_s / 4)) -gt "$deadline" ]; then
+    echo "== run.sh: Claude usage limit reached; resets=$resets; not retrying" >>"$log"
+    break
+  fi
+  pause=$((reset + after_reset - now))
+  [ "$pause" -gt 0 ] || pause=60
+  echo "== run.sh: Claude usage limit reached; resets=$resets; trying once more in ${pause}s" >>"$log"
+  sleep "$pause"
+  touch -- "$marker" # an update the first attempt left behind doesn't count for the second
+  run_agent "$prompt An earlier attempt at this run was cut off by the usage limit. Check what it finished (open pull requests, deployed revision, state and any unfinished update) and continue from there." "$((deadline - $(date +%s)))"
 done
-wait "$agent" || status=$?
 if billing_problem || { [ "$status" -ne 0 ] && auth_problem; }; then
   echo "== run.sh: sign-in or billing problem; stopped. Refresh with \`claude setup-token\` and $env_file" >>"$log"
   status=79
+elif [ -n "$limited" ]; then
+  status=81
 elif [ "$status" -eq 0 ] && [ -z "$(find "$state/updates" -type f -newer "$marker" -print -quit)" ]; then
   echo "== run.sh: agent exited 0 but wrote nothing to $state/updates; treating the run as failed" >>"$log"
   status=80

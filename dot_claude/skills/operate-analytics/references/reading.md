@@ -4,6 +4,11 @@
 
 - **Fresh?** The newest day is often partial, and Search Console runs about two
   days behind. Compare complete days only.
+- **Really zero?** Run the same query where the answer can't be zero (a wider window,
+  a common event, no filter) and look at the raw rows. If that is empty too, the
+  query or the counter is broken. If only this event has never been recorded, its
+  count is unknown, not zero: look for the action in the server log or the
+  database before calling it a user problem.
 - **Same thing?** Same filters, same weekdays, same length, same event definition.
   Check the definition log in `docs/ops/analytics.md` for a change inside the window,
   or the app's own analytics doc when there is no log yet.
@@ -91,4 +96,4 @@ better, compare matched weeks, and call it weak evidence.
 - Comparing a proxy count with a true count as if they were steps of one funnel.
 - Dividing an action from several pages by the views of one page.
 - Quoting accuracy from feedback when 1 in 80 people answered.
-- Explaining a drop before checking that tracking still works.
+- Explaining a drop, or a zero, before checking that tracking still works.

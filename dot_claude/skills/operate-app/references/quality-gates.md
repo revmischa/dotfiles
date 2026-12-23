@@ -153,6 +153,8 @@ skip hooks, and do not rely on them.
   before promoting.
 - **Post-deploy smoke** on both stages, red on failure and visible in the daily
   health read.
+- **Docs-only changes don't deploy.** Filter them out of the deploy trigger, or the
+  daily ops docs cost a build and a release each time.
 - **Rollback** is a known, authorized path to a retained release or tested
   revert. Record commands, permissions and compatible data/schema versions in
   the runbook. Verify in dev within deploy authorization; do not assume an old

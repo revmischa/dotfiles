@@ -32,7 +32,7 @@ money (or does not yet). Existing compatibility requirements.
 | Deploy / rollback / production writes | | unapproved until recorded | |
 | Scheduled runs: how they ship (PRs for review, merge their own PRs after checks, or push to the default branch) | | unapproved until recorded | |
 | Scheduled runs: reversible changes inside the budget (alarms, smoke checks, logging, copy) | | unapproved until recorded | |
-| Scheduled runs: add first-party product events (a fixed name and details from a fixed list, such as placement, step, reason, channel or landing-page type, stored with the time, normalized path, device class and country, or counted from request lines in access logs the app already keeps) | | unapproved until recorded | No new cookie, browser storage, stored identifier, link to an account, vendor, free text or user content; nothing the privacy page doesn't already describe |
+| Scheduled runs: add first-party product events (a fixed name and details from a fixed list, such as placement, step, reason, channel or landing-page type, stored only in the app's own counter with the time, normalized path, device class and country, or counted from request lines in access logs the app already keeps) | | unapproved until recorded | Nothing sent to Google Analytics or any other vendor. No new cookie, browser storage, stored identifier, link to an account, free text or user content; nothing the privacy page doesn't already describe |
 | Recurring schedule and execution policy | | unapproved until recorded | |
 | External reports / urgent notices | | unapproved until recorded | |
 | Spend / restore drills / cleanup | | unapproved until recorded | |

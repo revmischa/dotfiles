@@ -5,12 +5,14 @@ Run with: python3 path/to/scripts/test_scripts.py
 import fcntl
 import json
 import os
+from datetime import datetime, timedelta
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+from zoneinfo import ZoneInfo
 
 
 FAKE_CLAUDE = r"""
@@ -25,6 +27,15 @@ if os.environ.get("CLAUDE_WRITE_UPDATE", "1") == "1":
     for d in glob.glob(os.path.join(os.environ["XDG_STATE_HOME"], "operate-app", "*", "updates")):
         with open(os.path.join(d, "update.md"), "a") as f:
             f.write("checked\\n")
+# CLAUDE_LIMITED holds usage-limit messages, one per line: each start uses up one.
+limits = os.environ["CLAUDE_LOG"] + ".limits"
+if not os.path.exists(limits):
+    open(limits, "w").write(os.environ.get("CLAUDE_LIMITED", ""))
+left = open(limits).read().splitlines()
+if left:
+    open(limits, "w").write("\\n".join(left[1:]))
+    print(left[0])
+    sys.exit(1)
 print(os.environ.get("CLAUDE_REPORT", "all good"))
 sys.exit(int(os.environ.get("CLAUDE_EXIT", "0")))
 """
@@ -275,6 +286,67 @@ class ScriptsTest(unittest.TestCase):
     def test_auth_failure_after_other_warnings(self):
         report = "\n".join(["MCP server foo failed to connect"] * 9 + ["Failed to authenticate. API Error: 401 Invalid bearer token"])
         self.assertEqual(self.run_agent(CLAUDE_REPORT=report, CLAUDE_EXIT="1", CLAUDE_WRITE_UPDATE="0").returncode, 79)
+
+    def limit_message(self, wait, kind="5-hour", dated=False):
+        at = datetime.now(ZoneInfo("America/Los_Angeles")) + wait
+        clock = at.strftime("%I:%M%p").lstrip("0").lower()
+        day = at.strftime("%b ") + "%d, " % at.day if dated else ""
+        return "You've hit your %s limit \u00b7 resets %s%s (America/Los_Angeles) \u00b7 out of usage credits" % (kind, day, clock)
+
+    def run_limited(self, *messages, **env):
+        """A daily run whose first attempts end in these messages; long sleeps are recorded, not slept."""
+        self.mock("sleep", 'if [ "$1" -gt 5 ]; then echo "$1" >> "$CALL_LOG.sleep"; else exec /bin/sleep "$1"; fi\n')
+        result = self.run_agent("daily", CLAUDE_LIMITED="\n".join(messages), OPERATE_APP_HEARTBEAT_URL="https://hb.example/x", **env)
+        sleeps = Path(str(self.root / "calls") + ".sleep")
+        log = next((self.state() / "runs").glob("*.log")).read_text()
+        return result.returncode, sleeps.read_text().split() if sleeps.exists() else [], log
+
+    def test_usage_limit_far_off_has_its_own_code_and_reset_time(self):
+        wait = timedelta(days=5)
+        code, sleeps, log = self.run_limited(self.limit_message(wait, "Opus", dated=True))
+        self.assertEqual((code, sleeps), (81, []))
+        self.assertRegex(log, r"usage limit reached; resets=\d{4}-\d\d-\d\dT\d\d:\d\d:00Z; not retrying")
+        reset = datetime.fromisoformat(re.search(r"resets=(\S+)Z;", log).group(1) + "+00:00")
+        expected = datetime.now(ZoneInfo("UTC")) + wait
+        self.assertLess(abs(reset - expected), timedelta(minutes=2))
+        self.assertIn("exit=81", log)
+        self.assertEqual(self.curl_calls()[-1].split()[-1], "https://hb.example/x/fail")
+
+    def test_usage_limit_is_retried_once_after_the_reset(self):
+        code, sleeps, log = self.run_limited(self.limit_message(timedelta(hours=1)))
+        self.assertEqual(code, 0, log)
+        self.assertEqual(len(sleeps), 1)
+        self.assertTrue(3500 < int(sleeps[0]) <= 3600 + 20 * 60, sleeps)
+        self.assertIn("cut off by the usage limit", json.loads((self.root / "claude.json").read_text())["args"][1])
+        self.assertEqual(self.curl_calls()[-1].split()[-1], "https://hb.example/x")
+
+    def test_usage_limit_is_not_retried_twice(self):
+        code, sleeps, log = self.run_limited(*[self.limit_message(timedelta(hours=1))] * 3)
+        self.assertEqual((code, len(sleeps)), (81, 1))
+        self.assertEqual(log.count("usage limit reached"), 2)
+
+    def test_usage_limit_retry_must_leave_a_quarter_of_the_run_limit(self):
+        code, sleeps, _ = self.run_limited(self.limit_message(timedelta(hours=3, minutes=30)))
+        self.assertEqual((code, sleeps), (81, []))
+
+    def test_usage_limit_with_an_unreadable_reset_is_not_retried(self):
+        for message in ("You\u2019ve hit your weekly limit", "You've hit your 5-hour limit \u00b7 resets 6am (Nowhere/Atall)"):
+            with self.subTest(message=message):
+                code, sleeps, log = self.run_limited(message)
+                self.assertEqual((code, sleeps), (81, []))
+                self.assertIn("resets=unknown", log)
+            shutil.rmtree(self.root / "state")
+            (self.root / "claude.json.limits").unlink()
+
+    def test_update_from_the_cut_off_attempt_does_not_count_for_the_retry(self):
+        # The first attempt writes an update, then hits the limit; the second writes none.
+        self.mock("claude", 'if [ -e "$CALL_LOG.once" ]; then export CLAUDE_WRITE_UPDATE=0; fi\ntouch "$CALL_LOG.once"\nexec python3 "%s" "$@"\n' % (self.root / "fake_claude.py"))
+        code, sleeps, _ = self.run_limited(self.limit_message(timedelta(hours=1)))
+        self.assertEqual((code, len(sleeps)), (80, 1))
+
+    def test_report_quoting_the_usage_limit_is_not_a_failure(self):
+        report = "You've hit your 5-hour limit, said yesterday's log."
+        self.assertEqual(self.run_agent(CLAUDE_REPORT=report).returncode, 0)
 
     def test_provider_overrides_are_dropped(self):
         env = dict(ANTHROPIC_BASE_URL="https://proxy.example", CLAUDE_CODE_USE_BEDROCK="1")
