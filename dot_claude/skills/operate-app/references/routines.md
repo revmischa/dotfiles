@@ -68,15 +68,20 @@ authority. For another scheduler, use the same intent:
 
 ## Daily run
 
-1. **Resume.** Read runbook, previous update and state. Check the actual deployed
-   revision and unfinished work; do not infer completion from yesterday's plan or
-   from an update still marked in progress. Close owner decisions that have been
-   settled. After missed runs, cover the whole gap, not just the last day.
+1. **Resume.** Run this skill's `scripts/morning.sh <repo>`: runs since the last
+   good one, commits, pull requests, CI, unfinished worktrees, addresses, alarm
+   history, open decisions and the last update. `unknown` means that check didn't
+   run: do it by hand. Then read the runbook, the backlog and `state.json`, one
+   file per command. If `docs/ops/checks.txt` is missing, add it (format in
+   `runbook-template.md`). Check the actual deployed revision; do not infer
+   completion from yesterday's plan or from an update still marked in progress.
+   Close owner decisions that have been settled. After missed runs, cover the
+   whole gap, not just the last day.
 2. **Schedules.** Inspect owned schedules and their last results, including missed
    or skipped runs. Renew only an authorized expiring schedule.
-3. **Health.** Check each URL's expected status with a bounded timeout, health and
-   release response, alarm history since the last check, last deploy and
-   scheduled smoke history. A recovered smoke failure still needs triage. Select
+3. **Health.** From the step 1 report: each address's expected status, health and
+   release response, and alarm history since the last good run. Add the last deploy
+   and scheduled smoke history. A recovered smoke failure still needs triage. Select
    the correct account, region and stage.
 4. **Errors.** Read backend errors, timeouts, throttles and queue age; frontend
    sanitized signatures and failed calls; CDN errors, database signals, quota and

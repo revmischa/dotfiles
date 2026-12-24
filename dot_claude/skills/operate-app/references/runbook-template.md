@@ -12,8 +12,24 @@ fix is live.
 
 Create beside it: `metrics.md` (definitions, baselines, budgets), `backlog.md`
 (ranked, with evidence), `decisions.md` (dated, with how to undo), `analytics.md`
-(what is measured and what isn't; template in the `operate-analytics` skill), and
-`experiments/` (one file each).
+(what is measured and what isn't; template in the `operate-analytics` skill),
+`experiments/` (one file each), and `checks.txt`.
+
+`scripts/morning.sh` runs the checks in `checks.txt` at the start of each daily run.
+One check a line, fields separated by spaces, `#` at the start of a comment line:
+
+```text
+# expected status; redirects are not followed
+url 200 https://www.example.com/
+url 308 https://example.com/
+# status and the start of the body, such as the live release
+live https://www.example.com/health
+# profile and region: alarms now, and every change since the last good run
+aws my-profile us-east-1
+```
+
+In a public repository, put only public addresses there. Account profiles go in a
+second `checks.txt`, in the app's state directory; the script reads both.
 
 ```markdown
 # <App> operations runbook
@@ -75,9 +91,8 @@ Never: <repo-specific rules: deploy locks, branches not to touch, files not to e
 ## Health
 | Check | Expected |
 | --- | --- |
-| `curl -sS --max-time 20 -o /dev/null -w '%{http_code}' <url>` | 200 |
-| <redirect host> | 308 |
-| <health endpoint> | 200 and release = last deploy |
+| Addresses, redirect hosts and the health endpoint | as listed in `checks.txt` |
+| Release in the health response | the last deploy |
 
 - Alarms: `<command or dashboard>`
 - Scheduled smoke: `<workflow name>`, every <n> minutes
