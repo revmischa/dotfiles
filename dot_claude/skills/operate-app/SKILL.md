@@ -132,6 +132,7 @@ migrating it to match an example. Verify installed APIs against official docs.
 | [Quality gates](references/quality-gates.md) | Reviewing CI, tests, deployments or rollback |
 | [Release safety](references/release-safety.md) | Setting up a new app's releases, changing how one deploys, rolling back, or planning a refactor; has guard and rollback scripts to copy |
 | [Browser checks](references/browser-checks.md) | Walking the product or adding smoke coverage |
+| [UX review](references/ux-review.md) | Judging or changing how pages look and read |
 | [Growth and revenue](references/growth-and-revenue.md) | Reviewing funnels, experiments or payments |
 | [Legal and liability](references/legal-and-liability.md) | A change affects data, claims, licences or obligations |
 | [Architecture and cost](references/architecture-and-cost.md) | Reviewing cost, reliability or maintainability |
