@@ -5,12 +5,14 @@ Run with: python3 path/to/scripts/test_scripts.py
 import fcntl
 import json
 import os
+from datetime import datetime, timedelta
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+from zoneinfo import ZoneInfo
 
 
 FAKE_CLAUDE = r"""
@@ -25,6 +27,15 @@ if os.environ.get("CLAUDE_WRITE_UPDATE", "1") == "1":
     for d in glob.glob(os.path.join(os.environ["XDG_STATE_HOME"], "operate-app", "*", "updates")):
         with open(os.path.join(d, "update.md"), "a") as f:
             f.write("checked\\n")
+# CLAUDE_LIMITED holds usage-limit messages, one per line: each start uses up one.
+limits = os.environ["CLAUDE_LOG"] + ".limits"
+if not os.path.exists(limits):
+    open(limits, "w").write(os.environ.get("CLAUDE_LIMITED", ""))
+left = open(limits).read().splitlines()
+if left:
+    open(limits, "w").write("\\n".join(left[1:]))
+    print(left[0])
+    sys.exit(1)
 print(os.environ.get("CLAUDE_REPORT", "all good"))
 sys.exit(int(os.environ.get("CLAUDE_EXIT", "0")))
 """
@@ -40,7 +51,7 @@ class ScriptsTest(unittest.TestCase):
         self.scripts = self.root / "scripts"
         self.scripts.mkdir()
         source = Path(__file__).resolve().parent
-        for name in ("install-timer.sh", "run.sh", "common.sh", "approve.sh"):
+        for name in ("install-timer.sh", "run.sh", "common.sh", "approve.sh", "morning.sh", "trim_settings.py"):
             src = source / name
             if not src.exists():
                 src = source / ("executable_" + name)
@@ -276,6 +287,67 @@ class ScriptsTest(unittest.TestCase):
         report = "\n".join(["MCP server foo failed to connect"] * 9 + ["Failed to authenticate. API Error: 401 Invalid bearer token"])
         self.assertEqual(self.run_agent(CLAUDE_REPORT=report, CLAUDE_EXIT="1", CLAUDE_WRITE_UPDATE="0").returncode, 79)
 
+    def limit_message(self, wait, kind="5-hour", dated=False):
+        at = datetime.now(ZoneInfo("America/Los_Angeles")) + wait
+        clock = at.strftime("%I:%M%p").lstrip("0").lower()
+        day = at.strftime("%b ") + "%d, " % at.day if dated else ""
+        return "You've hit your %s limit \u00b7 resets %s%s (America/Los_Angeles) \u00b7 out of usage credits" % (kind, day, clock)
+
+    def run_limited(self, *messages, **env):
+        """A daily run whose first attempts end in these messages; long sleeps are recorded, not slept."""
+        self.mock("sleep", 'if [ "$1" -gt 5 ]; then echo "$1" >> "$CALL_LOG.sleep"; else exec /bin/sleep "$1"; fi\n')
+        result = self.run_agent("daily", CLAUDE_LIMITED="\n".join(messages), OPERATE_APP_HEARTBEAT_URL="https://hb.example/x", **env)
+        sleeps = Path(str(self.root / "calls") + ".sleep")
+        log = next((self.state() / "runs").glob("*.log")).read_text()
+        return result.returncode, sleeps.read_text().split() if sleeps.exists() else [], log
+
+    def test_usage_limit_far_off_has_its_own_code_and_reset_time(self):
+        wait = timedelta(days=5)
+        code, sleeps, log = self.run_limited(self.limit_message(wait, "Opus", dated=True))
+        self.assertEqual((code, sleeps), (81, []))
+        self.assertRegex(log, r"usage limit reached; resets=\d{4}-\d\d-\d\dT\d\d:\d\d:00Z; not retrying")
+        reset = datetime.fromisoformat(re.search(r"resets=(\S+)Z;", log).group(1) + "+00:00")
+        expected = datetime.now(ZoneInfo("UTC")) + wait
+        self.assertLess(abs(reset - expected), timedelta(minutes=2))
+        self.assertIn("exit=81", log)
+        self.assertEqual(self.curl_calls()[-1].split()[-1], "https://hb.example/x/fail")
+
+    def test_usage_limit_is_retried_once_after_the_reset(self):
+        code, sleeps, log = self.run_limited(self.limit_message(timedelta(hours=1)))
+        self.assertEqual(code, 0, log)
+        self.assertEqual(len(sleeps), 1)
+        self.assertTrue(3500 < int(sleeps[0]) <= 3600 + 20 * 60, sleeps)
+        self.assertIn("cut off by the usage limit", json.loads((self.root / "claude.json").read_text())["args"][1])
+        self.assertEqual(self.curl_calls()[-1].split()[-1], "https://hb.example/x")
+
+    def test_usage_limit_is_not_retried_twice(self):
+        code, sleeps, log = self.run_limited(*[self.limit_message(timedelta(hours=1))] * 3)
+        self.assertEqual((code, len(sleeps)), (81, 1))
+        self.assertEqual(log.count("usage limit reached"), 2)
+
+    def test_usage_limit_retry_must_leave_a_quarter_of_the_run_limit(self):
+        code, sleeps, _ = self.run_limited(self.limit_message(timedelta(hours=3, minutes=30)))
+        self.assertEqual((code, sleeps), (81, []))
+
+    def test_usage_limit_with_an_unreadable_reset_is_not_retried(self):
+        for message in ("You\u2019ve hit your weekly limit", "You've hit your 5-hour limit \u00b7 resets 6am (Nowhere/Atall)"):
+            with self.subTest(message=message):
+                code, sleeps, log = self.run_limited(message)
+                self.assertEqual((code, sleeps), (81, []))
+                self.assertIn("resets=unknown", log)
+            shutil.rmtree(self.root / "state")
+            (self.root / "claude.json.limits").unlink()
+
+    def test_update_from_the_cut_off_attempt_does_not_count_for_the_retry(self):
+        # The first attempt writes an update, then hits the limit; the second writes none.
+        self.mock("claude", 'if [ -e "$CALL_LOG.once" ]; then export CLAUDE_WRITE_UPDATE=0; fi\ntouch "$CALL_LOG.once"\nexec python3 "%s" "$@"\n' % (self.root / "fake_claude.py"))
+        code, sleeps, _ = self.run_limited(self.limit_message(timedelta(hours=1)))
+        self.assertEqual((code, len(sleeps)), (80, 1))
+
+    def test_report_quoting_the_usage_limit_is_not_a_failure(self):
+        report = "You've hit your 5-hour limit, said yesterday's log."
+        self.assertEqual(self.run_agent(CLAUDE_REPORT=report).returncode, 0)
+
     def test_provider_overrides_are_dropped(self):
         env = dict(ANTHROPIC_BASE_URL="https://proxy.example", CLAUDE_CODE_USE_BEDROCK="1")
         self.assertEqual(self.run_agent(**env).returncode, 0)
@@ -390,6 +462,40 @@ class ScriptsTest(unittest.TestCase):
         self.assertNotIn("--settings", args)
         self.assertNotIn("owner has approved", args[1])
 
+    def test_trim_file_hides_tools_and_cannot_allow_any(self):
+        self.assertEqual(self.approve("--ship", "merge", "--branch", "main").returncode, 0)
+        approvals = json.loads(self.settings_file().read_text())
+        trim = self.root / "config/operate-app/trim.json"
+        narrow = {
+            "permissions": {"deny": ["mcp__example__create_*"]}, "enabledPlugins": {"a@b": False},
+            "skillOverrides": {"c": "off"}, "deniedMcpServers": [{"serverName": "d"}],
+        }
+        trim.write_text(json.dumps(narrow))
+        for mode, expected in (("daily", {**approvals, **narrow}), ("health", narrow)):
+            result = self.run_agent(mode)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = json.loads((self.root / "claude.json").read_text())["args"]
+            self.assertEqual(args.count("--settings"), 1)
+            self.assertEqual(json.loads(args[args.index("--settings") + 1]), expected)
+            self.assertEqual("owner has approved" in args[1], mode == "daily")
+        for wider in (
+            '{"permissions": {"allow": ["Bash"]}}', '{"permissions": {"deny": [], "defaultMode": "auto"}}',
+            '{"autoMode": {}}', '{"enabledPlugins": {"a@b": true}}', '{"enabledPlugins": {"a@b": 0}}',
+            '{"skillOverrides": {"c": "on"}}', '{"skillOverrides": {"c": "name-only"}}', '{"hooks": {}}', '[]', '{',
+        ):
+            with self.subTest(wider=wider):
+                trim.write_text(wider)
+                # The run goes ahead with exactly the approvals it would have had.
+                for mode in ("daily", "health"):
+                    result = self.run_agent(mode)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("ignoring", result.stderr)
+                    args = json.loads((self.root / "claude.json").read_text())["args"]
+                    if mode == "daily":
+                        self.assertEqual(args[args.index("--settings") + 1], str(self.settings_file()))
+                    else:
+                        self.assertNotIn("--settings", args)
+
     def test_run_and_approve_agree_on_a_custom_settings_path(self):
         custom = self.root / "elsewhere/approvals.json"
         self.assertEqual(self.approve("--ship", "merge", "--branch", "main", OPERATE_APP_SETTINGS=str(custom)).returncode, 0)
@@ -422,6 +528,128 @@ class ScriptsTest(unittest.TestCase):
         self.assertNotIn("no --ship", result.stderr)
         self.assertIn('Environment="OPERATE_APP_SETTINGS=%s"' % self.settings_file(), next(self.units().glob("*-daily.service")).read_text())
         self.assertIn("no --ship", self.install(repo=self.make_repo("two/app")).stderr)
+
+    def git(self, *args):
+        subprocess.run(
+            ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *map(str, args)],
+            check=True, capture_output=True, env=dict(self.env, GIT_CONFIG_GLOBAL="/dev/null"),
+        )
+
+    def morning(self, **env):
+        """The report as {heading: text}, and all of it."""
+        result = self.run_script("morning.sh", self.repo, GIT_CONFIG_GLOBAL="/dev/null", **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        parts = re.split(r"^## (.*)\n", result.stdout, flags=re.M)
+        return dict(zip(parts[1::2], parts[2::2])), result.stdout
+
+    def morning_fixture(self):
+        """A repo with an origin, a good run, a failed one, state, an update and tools that answer."""
+        self.assertEqual(self.run_agent("health").returncode, 0)  # makes the state directory
+        subprocess.run(["git", "init", "-q", "--bare", str(self.root / "origin")], check=True)
+        self.git("remote", "add", "origin", self.root / "origin")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "Add the runbook")
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.git("fetch", "-q")
+        runs = self.state() / "runs"
+        for day, end in (("01", "== end=x exit=0\n"), ("02", "== end=x exit=81\n"), ("03", "")):
+            (runs / f"2020-01-{day}T000000Z-daily-a.log").write_text(
+                f"== operate-app daily repo=/x start=2020-01-{day}T00:00:00Z limit=4h\n{end}")
+        (self.state() / "state.json").write_text('{"owner_decisions": [{"raised": "2020-01-01", "ask": "Price?"}, "Name?"]}')
+        (self.state() / "updates/2020-01-01.md").write_text("# Quiet day\n")
+        self.mock("gh", 'case "$1" in pr) echo "#7 someone MERGEABLE" ;; esac\n')
+        self.mock("aws", 'printf "%s\\n" "$*" >> "$CALL_LOG.aws"\ncase "$*" in *history*) ;; *) printf "OK\\tone\\nALARM\\ttwo\\n" ;; esac\n')
+        self.mock("curl", """for url; do :; done
+case "$url" in
+  *down*) echo "curl: (7) no route"; exit 7 ;;
+  *old*) printf "<html>\\n404 0.1s" ;;
+  *) printf "release 9\\n200 0.1s" ;;
+esac
+""")
+
+    def test_morning_reports_runs_changes_health_and_decisions(self):
+        self.morning_fixture()
+        (self.repo / "docs/ops/checks.txt").write_text(
+            "# public addresses\nurl 200 https://example.com/\nurl 200 https://example.com/old\n"
+            "live https://example.com/health\nurl 200 https://example.com/down")
+        # Account profiles stay out of a public repository.
+        (self.state() / "checks.txt").write_text("aws my-profile us-east-1\n")
+        before = {p: p.read_bytes() for p in self.repo.rglob("*") if p.is_file()}
+        report, _ = self.morning()
+        self.assertIn("last good one started 2020-01-01T00:00:00Z", report["Daily runs"])
+        self.assertIn("2020-01-02T000000Z exit=81\n", report["Daily runs"])
+        self.assertIn("2020-01-03T000000Z did not finish", report["Daily runs"])
+        self.assertIn("t: Add the runbook", report["Repository"])
+        self.assertIn("#7 someone MERGEABLE", report["Repository"])
+        self.assertIn("newest first:\nnone\n", report["Repository"])
+        self.assertIn("ok   200 0.1s https://example.com/\n", report["Health"])
+        self.assertIn("FAIL 404 0.1s (want 200) https://example.com/old", report["Health"])
+        self.assertIn("live 200 0.1s https://example.com/health: release 9", report["Health"])
+        self.assertIn("FAIL no good answer from https://example.com/down: curl: (7) no route", report["Health"])
+        self.assertIn("2 alarms; not OK now:\nALARM\ttwo\nalarm changes since then:\nnone\n", report["Health"])
+        self.assertIn("2020-01-01 Price?\nName?\n", report["Open owner decisions"])
+        self.assertTrue(any("# Quiet day" in text for text in report.values()))
+        self.assertNotIn("unknown", "".join(report.values()))
+        calls = (self.root / "calls.aws").read_text().splitlines()
+        self.assertEqual(len(calls), 2)
+        for call in calls:
+            self.assertRegex(call, "^--profile my-profile --region us-east-1 cloudwatch describe-")
+        self.assertIn("--start-date 2020-01-01T00:00:00Z", calls[1])
+        self.assertEqual(before, {p: p.read_bytes() for p in self.repo.rglob("*") if p.is_file()})
+
+    def test_morning_says_unknown_when_a_check_fails(self):
+        self.morning_fixture()
+        (self.repo / "docs/ops/checks.txt").write_text("aws my-profile us-east-1\nurl https://example.com/\n")
+        for tool in ("gh", "aws"):
+            self.mock(tool, "echo token expired >&2\nexit 1\n")
+        shutil.rmtree(self.root / "origin")
+        (self.state() / "state.json").write_text('{"pending_owner": ["Price?"]}')
+        report, _ = self.morning()
+        self.assertIn("unknown: git failed", report["Repository"])
+        self.assertIn("as of the last fetch", report["Repository"])
+        self.assertEqual(report["Repository"].count("unknown: gh failed (1): token expired"), 2)
+        self.assertEqual(report["Health"].count("unknown: aws failed (1): token expired"), 2)
+        self.assertIn("unknown: can't read this line of docs/ops/checks.txt: url https://example.com/", report["Health"])
+        self.assertIn("unknown: checks.txt has no url or live line", report["Health"])
+        self.assertIn("unknown: no owner_decisions list; keys that may hold it: pending_owner", report["Open owner decisions"])
+        self.assertNotRegex(report["Repository"].split("open pull requests:")[1] + report["Health"], r"(?m)^(none|ok .*)$")
+        # An account with no alarms at all is usually the wrong one.
+        self.mock("aws", "exit 0\n")
+        self.assertIn("unknown: no alarms found", self.morning()[0]["Health"])
+
+    def test_morning_works_without_tools_checks_or_history(self):
+        tools = self.root / "tools"
+        tools.mkdir()
+        for folder in os.environ["PATH"].split(":"):
+            for path in Path(folder).glob("*") if os.path.isdir(folder) else ():
+                if path.name not in ("gh", "aws", "jq", "curl") and not os.path.lexists(tools / path.name):
+                    (tools / path.name).symlink_to(path)
+        for name in ("curl", "claude"):
+            (self.bin / name).unlink()
+        report, text = self.morning(PATH="%s:%s" % (self.bin, tools))
+        self.assertIn("unknown: no good daily run on record", report["Daily runs"])
+        self.assertEqual(report["Repository"].count("unknown: gh is not installed"), 2)
+        self.assertIn("unknown: no checks.txt", report["Health"])
+        self.assertIn("unknown: no state.json", report["Open owner decisions"])
+        self.assertIn("Last update: none", text)
+        self.assertFalse((self.root / "state").exists())
+        (self.repo / "docs/ops/checks.txt").write_text("url 200 https://example.com/\naws my-profile us-east-1\n")
+        report, _ = self.morning(PATH="%s:%s" % (self.bin, tools))
+        self.assertIn("unknown: curl is not installed; https://example.com/ not checked", report["Health"])
+        self.assertEqual(report["Health"].count("unknown: aws is not installed"), 2)
+
+    def test_morning_counts_unfinished_work_and_flags_a_missing_worktree(self):
+        self.morning_fixture()
+        self.assertIn("\nnone\n", "\n" + self.morning()[0]["Unfinished work in worktrees under the state directory"])
+        tree, gone = self.state() / "wt/fix", self.state() / "wt/gone"
+        for path in (tree, gone):
+            self.git("worktree", "add", "-q", "-b", path.name, path)
+        (tree / "new.txt").write_text("x")
+        shutil.rmtree(gone)
+        section = self.morning()[0]["Unfinished work in worktrees under the state directory"]
+        self.assertIn("fix (fix): 1 uncommitted files, 0 unpushed commits", section)
+        self.assertIn("unknown: can't read %s" % gone, section)
 
 
 if __name__ == "__main__":

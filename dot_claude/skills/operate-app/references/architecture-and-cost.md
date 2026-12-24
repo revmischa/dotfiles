@@ -87,6 +87,12 @@ the CDN and function URL actually deliver.
 - Backups that have been restored at least once. Point-in-time recovery on the
   table, versioning plus lifecycle on user-data buckets, stateful resources
   retained and protected in prod.
+- Slow first visits on serverless: measure how long a real first request takes on
+  a new server and on one that is only kept warm. A framework's warm-up ping can
+  return before the app's code is loaded, so a "warm" server still makes its first
+  visitor wait. Load the app during the ping, not at start-up, where it slows
+  servers that nobody pinged. Measure on a stage with the same warm setting as
+  production, and check the memory left.
 - Know the runtime and certificate dates: upgrade the Node runtime before the
   Lambda deprecation notice, not after.
 
@@ -103,7 +109,9 @@ the CDN and function URL actually deliver.
   split it.
 - **Delete.** Dead code, unused exports, unused dependencies and flags for
   finished experiments are removed weekly. Hiding or removing something users
-  have is the owner's call; removing code nobody can reach is yours.
+  have is the owner's call; removing code nobody can reach is yours. Tables,
+  buckets and other stored data are the owner's, after the "unused" check in
+  `routines.md`.
 - **Few dependencies.** Each one is an upgrade, an audit and a licence. Prefer
   the platform and twenty lines of your own.
 - **Infra as code only.** No console changes; a weekly preview against prod shows

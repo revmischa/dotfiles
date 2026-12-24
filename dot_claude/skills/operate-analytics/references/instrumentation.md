@@ -33,6 +33,11 @@ a preload counts people who did nothing.
 - One typed `track(event, detail)` and one registry holding every event: name,
   plain-language label, what it means, allowed details, start date. The label is
   what the dashboard and reports show.
+- New events go to the app's own counter only. If `track` also feeds GA4 or another
+  vendor, give new events a function that doesn't. Sending one to a vendor is an
+  **owner decision**. GA4 parameters can't be used in reports until they are
+  registered as custom dimensions, and only from that day on, so ask for both
+  together.
 - Names are `object_action` in the user's terms: `photo_opened`, `plan_saved`.
   Use GA's recommended names where one fits (`sign_up`, `login`, `purchase`).
 - Details come from a fixed list, and the server checks it. The useful ones are:
@@ -113,9 +118,6 @@ listed, called, succeeded, called again. See Machine clients in
   reports failed writes, or lost events go unnoticed.
 - **Confirm the action, not the click.** Send `saved` after the server accepted it.
   Send `save_press` as a separate event when the gap between them matters.
-- Sending a new event to GA4 or another vendor is an **owner decision**. GA4
-  parameters can't be used in reports until they are registered as custom
-  dimensions, and only from that day on, so ask for both together.
 
 ## Ingest safely
 
@@ -171,6 +173,7 @@ Propose the exact command and scope; granting it is the owner's decision.
 
 - Events the browser sends equal the events the server accepts.
 - Every registered event has a label and appears in the read path.
+- Only events the owner approved for a vendor reach that vendor's tag.
 - Path normalization removes ids and tokens and keeps public pages apart, using real routes.
 - Bot and channel classification, using user agents and referrers from the logs.
 - A step that leaves the page still delivers its event, in a real browser.

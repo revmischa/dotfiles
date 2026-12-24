@@ -22,6 +22,17 @@ If a step cannot be counted, instrument it; that is the first "experiment". The
 to read them. New events need the runbook's product-events row; approval to ship
 is not approval to collect.
 
+## Before the first sale
+
+With no sales yet, do the arithmetic before polishing the offer: people who reach
+the paid moment each week, times a believable share who buy, gives the weeks to a
+first sale. When that comes to months, the fix is more people reaching the paid
+moment, a different thing to sell, or a different place to offer it, and wording
+tests can't show a difference. Leave the owner's own purchases out. Each week, name
+the one change that brings a first customer closer, and say when an app isn't
+likely to earn soon. Prices, plans, vendors and affiliate programs stay the
+owner's decisions.
+
 ## Where ideas come from
 
 The biggest funnel drop. The pages people land on and the queries that bring

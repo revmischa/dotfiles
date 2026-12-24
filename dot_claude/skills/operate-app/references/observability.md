@@ -197,7 +197,8 @@ app's log format and a known synthetic event before relying on their results.
 Never run raw-message grouping over legacy logs that may contain personal data.
 Use explicit account, region, log groups and bounded UTC start/end times. Poll
 until the query succeeds; timeout, partial or failed queries are unavailable,
-not zero errors. See the [official aggregation syntax](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-Stats.html).
+not zero errors. Print how many log groups and lines were searched beside the
+number of errors: a misspelled group name also finds none. See the [official aggregation syntax](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax-Stats.html).
 
 ```text
 # Sanitized error signatures, no raw message projection

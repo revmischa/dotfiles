@@ -4,10 +4,32 @@ Copy to `docs/ops/runbook.md` in the app's repo and fill it in at bootstrap. It 
 the first file every run reads, so keep it short and current. No secrets, no
 personal data: name where a credential lives, never its value.
 
+In a public repository, commit only what a stranger may read: commands, checks and
+design. Usage, revenue, costs, account details, owner decisions, incidents and
+unfixed weaknesses go in `private/` under the app's state directory, and the
+runbook says so. Findings stay out of issues, commits and pull requests until the
+fix is live.
+
 Create beside it: `metrics.md` (definitions, baselines, budgets), `backlog.md`
 (ranked, with evidence), `decisions.md` (dated, with how to undo), `analytics.md`
-(what is measured and what isn't; template in the `operate-analytics` skill), and
-`experiments/` (one file each).
+(what is measured and what isn't; template in the `operate-analytics` skill),
+`experiments/` (one file each), and `checks.txt`.
+
+`scripts/morning.sh` runs the checks in `checks.txt` at the start of each daily run.
+One check a line, fields separated by spaces, `#` at the start of a comment line:
+
+```text
+# expected status; redirects are not followed
+url 200 https://www.example.com/
+url 308 https://example.com/
+# status and the start of the body, such as the live release
+live https://www.example.com/health
+# profile and region: alarms now, and every change since the last good run
+aws my-profile us-east-1
+```
+
+In a public repository, put only public addresses there. Account profiles go in a
+second `checks.txt`, in the app's state directory; the script reads both.
 
 ```markdown
 # <App> operations runbook
@@ -29,17 +51,18 @@ money (or does not yet). Existing compatibility requirements.
 | Action | App / stage | Approval source | Limits / expiry |
 | --- | --- | --- | --- |
 | Merge / auto-merge | | unapproved until recorded | |
-| Deploy / rollback / production writes | | unapproved until recorded | |
+| Deploy / production writes | | unapproved until recorded | |
+| Scheduled runs: roll back their own release when its live check fails | | unapproved until recorded | |
 | Scheduled runs: how they ship (PRs for review, merge their own PRs after checks, or push to the default branch) | | unapproved until recorded | |
 | Scheduled runs: reversible changes inside the budget (alarms, smoke checks, logging, copy) | | unapproved until recorded | |
-| Scheduled runs: add first-party product events (a fixed name and details from a fixed list, such as placement, step, reason, channel or landing-page type, stored with the time, normalized path, device class and country, or counted from request lines in access logs the app already keeps) | | unapproved until recorded | No new cookie, browser storage, stored identifier, link to an account, vendor, free text or user content; nothing the privacy page doesn't already describe |
+| Scheduled runs: add first-party product events (a fixed name and details from a fixed list, such as placement, step, reason, channel or landing-page type, stored only in the app's own counter with the time, normalized path, device class and country, or counted from request lines in access logs the app already keeps) | | unapproved until recorded | Nothing sent to Google Analytics or any other vendor. No new cookie, browser storage, stored identifier, link to an account, free text or user content; nothing the privacy page doesn't already describe |
 | Recurring schedule and execution policy | | unapproved until recorded | |
 | External reports / urgent notices | | unapproved until recorded | |
 | Spend / restore drills / cleanup | | unapproved until recorded | |
 
 Record actual owner decisions, not inferred permission. Preserve requirements for
 recent confirmation. Prepare blocked actions; continue independent authorized work.
-Ask the owner the three scheduled-run rows at bootstrap, before installing a
+Ask the owner the scheduled-run rows at bootstrap, before installing a
 schedule: a run that may only open PRs needs an owner who reviews them, or its
 work never reaches users.
 
@@ -68,9 +91,8 @@ Never: <repo-specific rules: deploy locks, branches not to touch, files not to e
 ## Health
 | Check | Expected |
 | --- | --- |
-| `curl -sS --max-time 20 -o /dev/null -w '%{http_code}' <url>` | 200 |
-| <redirect host> | 308 |
-| <health endpoint> | 200 and release = last deploy |
+| Addresses, redirect hosts and the health endpoint | as listed in `checks.txt` |
+| Release in the health response | the last deploy |
 
 - Alarms: `<command or dashboard>`
 - Scheduled smoke: `<workflow name>`, every <n> minutes

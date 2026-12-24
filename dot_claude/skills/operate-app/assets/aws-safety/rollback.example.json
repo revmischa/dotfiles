@@ -1,0 +1,7 @@
+{
+  "region": "us-east-1",
+  "functionPrefix": "myapp-production-SiteServer",
+  "distributionId": "EXAMPLE123",
+  "codeBucket": "myapp-production-siteassetsbucket-example",
+  "url": "https://example.com/"
+}
