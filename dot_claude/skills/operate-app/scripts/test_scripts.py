@@ -478,7 +478,6 @@ class ScriptsTest(unittest.TestCase):
             self.assertEqual(args.count("--settings"), 1)
             self.assertEqual(json.loads(args[args.index("--settings") + 1]), expected)
             self.assertEqual("owner has approved" in args[1], mode == "daily")
-        (self.root / "claude.json").unlink()
         for wider in (
             '{"permissions": {"allow": ["Bash"]}}', '{"permissions": {"deny": [], "defaultMode": "auto"}}',
             '{"autoMode": {}}', '{"enabledPlugins": {"a@b": true}}', '{"enabledPlugins": {"a@b": 0}}',
@@ -486,11 +485,16 @@ class ScriptsTest(unittest.TestCase):
         ):
             with self.subTest(wider=wider):
                 trim.write_text(wider)
+                # The run goes ahead with exactly the approvals it would have had.
                 for mode in ("daily", "health"):
                     result = self.run_agent(mode)
-                    self.assertEqual(result.returncode, 2)
-                    self.assertIn("trim.json", result.stderr)
-        self.assertFalse((self.root / "claude.json").exists())
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("ignoring", result.stderr)
+                    args = json.loads((self.root / "claude.json").read_text())["args"]
+                    if mode == "daily":
+                        self.assertEqual(args[args.index("--settings") + 1], str(self.settings_file()))
+                    else:
+                        self.assertNotIn("--settings", args)
 
     def test_run_and_approve_agree_on_a_custom_settings_path(self):
         custom = self.root / "elsewhere/approvals.json"
@@ -619,7 +623,7 @@ esac
         tools.mkdir()
         for folder in os.environ["PATH"].split(":"):
             for path in Path(folder).glob("*") if os.path.isdir(folder) else ():
-                if path.name not in ("gh", "aws", "jq", "curl") and not (tools / path.name).exists():
+                if path.name not in ("gh", "aws", "jq", "curl") and not os.path.lexists(tools / path.name):
                     (tools / path.name).symlink_to(path)
         for name in ("curl", "claude"):
             (self.bin / name).unlink()

@@ -56,6 +56,9 @@ rollback under the stop conditions.
   leaves alone what it believes is already right. Put the commit or build id in
   the server's environment, so every release writes all settings again.
 - Run today's release scripts on the old code, not the scripts it came with.
+- In a script with `pipefail`, don't pipe a long list into `grep -q`: it stops at
+  the match, the first command fails, and a real release looks unknown. Test the
+  script with a history as long as the real one.
 - Neither way undoes data. Every release has to work with the data the next one
   writes (expand, migrate, contract).
 

@@ -70,8 +70,13 @@ fi
 if [ -f "$trim" ]; then
   base=$settings
   [ "$base" != none ] || base=-
-  merged=$(python3 "$here/trim_settings.py" "$base" "$trim") || exit 2
-  claude_args=(--settings "$merged")
+  # It only saves tokens, so a mistake in it must not cost a night: run without it.
+  if merged=$(python3 "$here/trim_settings.py" "$base" "$trim"); then
+    claude_args=(--settings "$merged")
+  else
+    echo "run.sh: ignoring $trim" >&2
+    trim="ignored($trim)"
+  fi
 else
   trim=none
 fi
