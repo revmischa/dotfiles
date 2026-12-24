@@ -113,7 +113,7 @@ for the next daily run.
   spend are the owner's: record the exact command or setting needed, once. A
   permission check that blocks an action the runbook authorizes is a setup
   defect, not an owner decision: take the nearest authorized path (a PR instead
-  of a push), and put the blocked command and the fix from `routines.md`
+  of a push), and put the blocked command and the fix from `schedules.md`
   (Shipping authority) at the top of the update. Run a push or a merge as its
   own command, not chained after others, so permission rules can match it.
 
@@ -124,7 +124,8 @@ migrating it to match an example. Verify installed APIs against official docs.
 
 | Area | Read when |
 | --- | --- |
-| [Routines and schedules](references/routines.md) | Running any mode or preparing recurring operation |
+| [Routines](references/routines.md) | Running any mode |
+| [Schedules](references/schedules.md) | Setting up or repairing timers, or a run was blocked from shipping |
 | [Runbook template](references/runbook-template.md) | Bootstrapping or filling gaps in the operating contract |
 | [Observability](references/observability.md) | Logs, metrics, alarms or telemetry are missing or unreliable |
 | [Quality gates](references/quality-gates.md) | Reviewing CI, tests, deployments or rollback |
@@ -160,7 +161,7 @@ migrating it to match an example. Verify installed APIs against official docs.
    go, and how long deleted personal files stay recoverable. Being asked to run an
    app covers local work and pull requests, not these.
 5. Prepare agent-independent monitoring and one durable agent schedule using
-   `references/routines.md`. Install only within the authorized scheduling scope.
+   `references/schedules.md`. Install only within the authorized scheduling scope.
    A schedule is only active when all of these hold: a subscription token in
    `~/.config/operate-app.env`, a permission mode that lets the run use its
    tools (the installer defaults to `auto`), a heartbeat that alerts when a run
