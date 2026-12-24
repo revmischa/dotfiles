@@ -199,6 +199,16 @@ Do not create credentials, enable lingering, or change shared permissions merely
 to resolve a missing capability. Carry forward existing authorization, prepare
 any remaining decision, and continue independent work.
 
+## Between runs
+
+`scripts/watch.py <config.json>` asks each app's pages (`checks.txt`) without a model
+and starts `run.sh <repo> incident` when one fails three times over 90 seconds. Put it on
+a 15-minute timer. It limits itself to one run per app in six hours and three a day, and
+does nothing when this host has no connection. An incident run may only do what
+`~/.config/operate-app/<repo-id>.incident.json` states. Write that file from an owner's
+decision, normally just rolling back a recent release of this operation. Before relying
+on it, start one incident run by hand with a text that says it is a drill.
+
 ## Less often than daily
 
 An app that changes little can run every other day. Keep the daily timer and let

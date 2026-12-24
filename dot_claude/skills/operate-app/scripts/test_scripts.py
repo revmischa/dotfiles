@@ -3,6 +3,7 @@
 Run with: python3 path/to/scripts/test_scripts.py
 """
 import fcntl
+import http.server
 import json
 import os
 from datetime import datetime, timedelta
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from zoneinfo import ZoneInfo
 
@@ -51,7 +53,7 @@ class ScriptsTest(unittest.TestCase):
         self.scripts = self.root / "scripts"
         self.scripts.mkdir()
         source = Path(__file__).resolve().parent
-        for name in ("install-timer.sh", "run.sh", "common.sh", "approve.sh", "morning.sh", "trim_settings.py"):
+        for name in ("install-timer.sh", "run.sh", "common.sh", "approve.sh", "morning.sh", "trim_settings.py", "watch.py"):
             src = source / name
             if not src.exists():
                 src = source / ("executable_" + name)
@@ -528,6 +530,113 @@ class ScriptsTest(unittest.TestCase):
         self.assertNotIn("no --ship", result.stderr)
         self.assertIn('Environment="OPERATE_APP_SETTINGS=%s"' % self.settings_file(), next(self.units().glob("*-daily.service")).read_text())
         self.assertIn("no --ship", self.install(repo=self.make_repo("two/app")).stderr)
+
+    def test_incident_run_gets_the_facts_and_only_its_own_approvals(self):
+        subprocess.run(["git", "-C", self.repo, "remote", "add", "origin", "git@example.com:me/app.git"], check=False)
+        result = self.approve("--ship", "push", "--branch", "main")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.run_script("run.sh", self.repo, "incident").returncode, 2)
+        own = self.settings_file().with_name(self.settings_file().name.replace(".settings.json", ".incident.json"))
+        for approved in (False, True):
+            if approved:
+                own.write_text(json.dumps({"autoMode": {"allow": ["$defaults", "Rollback approved."]}}))
+            result = self.run_agent("incident", OPERATE_APP_INCIDENT="Shop answers 502.")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = json.loads((self.root / "claude.json").read_text())["args"]
+            self.assertIn("Shop answers 502.", args[1])
+            self.assertNotIn("Operate-app push", args[1])
+            self.assertEqual("Rollback approved." in args[1], approved)
+            self.assertEqual(str(own) in args, approved)
+
+    def watch_fixture(self):
+        """Two apps on a local server; `answers` maps a path to a status."""
+        self.answers = {}
+        answers = self.answers
+
+        class Page(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                status, body = answers.get(self.path, (200, b"fine"))
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.site = f"http://127.0.0.1:{server.server_port}"
+        apps = []
+        for name in ("shop", "blog"):
+            repo = self.make_repo(f"watched/{name}")
+            self.run_agent("health", repo=repo)
+            folder = next((self.root / "state/operate-app").glob(f"{name}-*"))
+            (folder / "checks.txt").write_text(f"url 200 {self.site}/{name}\nlive {self.site}/{name}/version\naws p r\n")
+            apps.append({"name": name, "repo": str(repo)})
+        self.watch_config = self.root / "watch-config.json"
+        self.watch_config.write_text(json.dumps({"apps": apps, "online": [self.site + "/online"]}))
+        self.mock("systemd-run", 'printf "%s\\n" "$*" >> "$CALL_LOG.runs"\n')
+
+    def watch(self, *args):
+        result = self.run_script("watch.py", self.watch_config, "--no-wait", *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        runs = Path(str(self.root / "calls") + ".runs")
+        return result.stdout, runs.read_text().splitlines() if runs.exists() else []
+
+    def test_watch_starts_one_run_for_the_app_that_is_down(self):
+        self.watch_fixture()
+        self.assertEqual(self.watch(), ("", []))
+        self.answers["/shop"] = (502, b"")
+        out, runs = self.watch("--dry-run")
+        self.assertIn("would start", out)
+        self.assertEqual(runs, [])
+        for _ in range(3):
+            out, runs = self.watch()
+        self.assertEqual(len(runs), 1)
+        self.assertIn("answered 502, not 200", runs[0])
+        self.assertIn("watched/shop incident", runs[0])
+        self.assertNotIn("Also down", runs[0])
+        self.answers.clear()
+        out, runs = self.watch()
+        self.assertIn("shop is back", out)
+        self.assertEqual(len(runs), 1)
+
+    def test_watch_sees_an_error_page_and_names_a_shared_outage(self):
+        self.watch_fixture()
+        self.answers["/shop"] = (200, b"<h2>Application error: a client-side exception has occurred</h2>")
+        self.answers["/blog/version"] = (500, b"")
+        _, runs = self.watch()
+        self.assertEqual(len(runs), 2)
+        self.assertIn("shows an error page", runs[0])
+        self.assertIn("Also down: blog", runs[0])
+
+    def test_watch_waits_for_a_run_that_is_at_work_and_stops_at_the_daily_limit(self):
+        self.watch_fixture()
+        self.answers["/shop"] = (502, b"")
+        folder = next((self.root / "state/operate-app").glob("shop-*"))
+        with open(folder / "lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.assertEqual(self.watch()[1], [])
+        memory = self.root / "state/operate-app/watch.json"
+        kept = json.loads(memory.read_text())
+        kept["runs"] = [{"app": "other", "at": datetime.now().timestamp()}] * 3
+        memory.write_text(json.dumps(kept))
+        self.assertEqual(self.watch()[1], [])
+        kept["runs"] = kept["runs"][:2]
+        memory.write_text(json.dumps(kept))
+        self.assertEqual(len(self.watch()[1]), 1)
+
+    def test_watch_blames_nobody_when_this_host_is_offline(self):
+        self.watch_fixture()
+        config = json.loads(self.watch_config.read_text())
+        config["online"] = ["http://127.0.0.1:1/"]
+        self.watch_config.write_text(json.dumps(config))
+        self.answers["/shop"] = (502, b"")
+        out, runs = self.watch()
+        self.assertIn("no connection", out)
+        self.assertEqual(runs, [])
 
     def git(self, *args):
         subprocess.run(

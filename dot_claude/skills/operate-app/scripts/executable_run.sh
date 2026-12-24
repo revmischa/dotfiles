@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One unattended operate-app pass: run.sh <repo path> <daily|health>.
+# One unattended operate-app pass: run.sh <repo path> <daily|health|incident>.
+# An incident run is started by watch.py, with what it saw in OPERATE_APP_INCIDENT.
 #
 # Exit codes: the agent's own code, 124 on timeout, and these wrapper checks:
 #   78  no CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token`)
@@ -15,10 +16,11 @@
 set -euo pipefail
 umask 077
 
-usage() { echo 'usage: run.sh <repo path> <daily|health>' >&2; exit 2; }
+usage() { echo 'usage: run.sh <repo path> <daily|health|incident>' >&2; exit 2; }
 [ $# -eq 2 ] || usage
 mode=$2
-case "$mode" in daily|health) ;; *) usage ;; esac
+case "$mode" in daily|health|incident) ;; *) usage ;; esac
+[ "$mode" != incident ] || [ -n "${OPERATE_APP_INCIDENT:-}" ] || { echo 'an incident run needs OPERATE_APP_INCIDENT' >&2; exit 2; }
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # shellcheck source=common.sh
 source "$here/common.sh"
@@ -44,15 +46,21 @@ if [ -n "${OPERATE_APP_CLAUDE_ARGS:-}" ]; then
   echo 'OPERATE_APP_CLAUDE_ARGS is unsupported; use Claude settings for model and tool configuration' >&2
   exit 2
 fi
-if [ "$mode" = daily ]; then limit=${OPERATE_APP_DAILY_LIMIT:-4h}; else limit=${OPERATE_APP_HEALTH_LIMIT:-45m}; fi
+case "$mode" in
+  daily) limit=${OPERATE_APP_DAILY_LIMIT:-4h} ;;
+  incident) limit=${OPERATE_APP_INCIDENT_LIMIT:-45m} ;;
+  *) limit=${OPERATE_APP_HEALTH_LIMIT:-45m} ;;
+esac
 [[ $limit =~ ^[1-9][0-9]*(s|m|h)$ ]] || { echo 'run limit must be a positive integer followed by s, m or h' >&2; exit 2; }
 # What the owner approved for this checkout's runs, for the permission check.
-# Health runs are read-only and never get it.
+# Health runs are read-only and never get it. Incident runs get a file of their
+# own, <repo-id>.incident.json, which should hold the rollback approval only.
 operate_settings
+[ "$mode" != incident ] || settings=${settings%.settings.json}.incident.json
 trim=$(dirname -- "$settings")/trim.json
 claude_args=()
 approved=''
-if [ "$mode" != daily ]; then
+if [ "$mode" = health ]; then
   settings=none
 elif [ -f "$settings" ]; then
   approved=$(python3 - "$settings" <<'PY'
@@ -113,6 +121,9 @@ prompt="Scheduled operate-app $mode run. You are this app's autonomous operator:
 if [ "$mode" = daily ]; then
   prompt+=" Follow the daily procedure and the skill's Autonomy section, including the weekly pass when due. Unless an incident takes the whole run, ship at least one evidence-backed improvement as a pull request from an isolated worktree (a fix, SEO, UX with screenshots, conversion, performance, tests or doc drift). Merge and deploy your own finished work where the runbook records that authority for scheduled runs, in this run; otherwise leave the pull request open."
   [ -z "$approved" ] || prompt+=" The owner has approved the following for this scheduled run, within the runbook's limits. $approved"
+elif [ "$mode" = incident ]; then
+  prompt+=" This is an incident run: a check outside Claude found the app down. $OPERATE_APP_INCIDENT First see whether it is still down; if it is fine, write that with the times and stop. If somebody is releasing right now, wait for that release and its own checks. Then find the cause, starting with what was released just before the first failure. Follow the incident steps in the skill and the runbook. Change nothing in production except the rollback described below, if one is: no new release, data, settings, DNS or permission change. Work from the default branch in a temporary worktree, because this checkout can be behind. When a rollback is not approved or would not help, write the exact fix and who has to make it. Leave an update with the times, the evidence, what you did and how the site answers now."
+  [ -z "$approved" ] || prompt+=" The owner has approved the following for this run. $approved"
 else
   prompt+=" Follow the bounded health procedure: URLs, alarms, error aggregates since the last completed check and scheduled smoke. Keep production access read-only: do not fix, merge, deploy or perform containment mutations. Record incidents for the next daily run. Stay quiet unless an authorized urgent notification is needed."
 fi
