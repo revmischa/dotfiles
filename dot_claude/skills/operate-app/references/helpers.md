@@ -23,7 +23,9 @@ handful of steps; do lookups and small fixes yourself.
 ## What a brief says
 
 One deliverable per helper, written to a file as it goes. At about 200k tokens the
-helper stops and reports what is left; the rest goes to a new helper.
+helper stops and reports what is left; the rest goes to a new helper. It can't see
+its own size, so the rule alone doesn't hold: name a command in the brief that
+prints it (the newest `usage` in its transcript), to run after each finished piece.
 
 1. The problem and who it affects, and what is already known or ruled out.
 2. What to read first: the runbook, repo guidance, the files that matter.

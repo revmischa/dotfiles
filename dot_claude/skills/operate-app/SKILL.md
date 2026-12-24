@@ -185,6 +185,9 @@ migrating it to match an example. Verify installed APIs against official docs.
    a preventive check when it can catch recurrence. Run checks scoped to the
    change locally; CI runs the broader suite.
 4. Follow the repo's review and approval gates. Do not merge during a deploy.
+   When a change has waiting, state or money in it, have someone who didn't write
+   it try to break it before the release: press things twice, leave halfway, go
+   back. The author's own tests miss those.
    Verify the exact revision and all changes included in a promotion; unrelated
    changes on main are not automatically approved for release.
 5. When deployment is authorized, verify dev first, promote the verified artifact
