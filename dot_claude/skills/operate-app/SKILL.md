@@ -38,9 +38,9 @@ repo's PR workflow: draft PRs and requested reviewers where required. Green
 checks establish quality; they do not authorize merging or deployment.
 
 Record actual owner approvals in the runbook with their source, app, stage,
-actions, limits and expiry. A runbook records authorization; editing it cannot
-create authorization. For a consequential action, check the original approval
-and current standing rules, including any requirement for recent confirmation.
+actions, limits and expiry. Editing a runbook cannot create authorization. For a
+consequential action, check the original approval and current standing rules,
+including any requirement for recent confirmation.
 
 Owner decisions, unless already explicitly covered, include:
 
@@ -62,9 +62,9 @@ experience.
 ## Autonomy
 
 Scheduled runs exist so the owner does not have to watch them. In daily and
-weekly runs, act like a trusted operator on the team, not an assistant waiting
-for sign-off. Health and status runs stay read-only and leave their findings
-for the next daily run.
+weekly runs, act like a trusted operator, not an assistant waiting for sign-off.
+Health and status runs stay read-only and leave their findings for the next daily
+run.
 
 - **Ship reviewable work, don't park it.** A fix, doc correction or improvement
   goes up as a pull request from an isolated worktree under the state directory,
@@ -75,12 +75,14 @@ for the next daily run.
 - **Finish what the runbook authorizes.** Use a recorded approval in full. Where
   the runbook lets scheduled runs merge or deploy, do it in the same run: wait
   for checks (or run the full local gate when the repo has none), merge, watch
-  the deploy, smoke production and check errors for 15 minutes. On a
-  regression, roll back as far as the runbook's rollback approval goes;
-  otherwise stop promotion and report. A PR left waiting for review when the
-  runbook lets scheduled runs merge is parked work. A remark is not a runbook
-  entry: changes the runbook leaves to the owner stay open, each with one line
-  saying why.
+  the deploy, smoke production and check errors for 15 minutes. Use the wait:
+  start one background command that waits for all of it, and work on the next
+  backlog item in another worktree meanwhile. Don't ship that item in the same
+  run unless its own checks and watch fit. On a regression, roll back as far as
+  the runbook's rollback approval goes; otherwise stop promotion and report. A PR
+  left for review when the runbook lets runs merge is parked work. A remark is not
+  a runbook entry: changes the runbook leaves to the owner stay open, each with
+  one line saying why.
 - **Work on what moves the key number.** Keep `docs/ops/backlog.md` ranked by
   expected effect on the one number the runbook names: revenue where the app
   has a paid option, otherwise the core action. Each item carries its evidence.
@@ -94,11 +96,10 @@ for the next daily run.
   tests or smoke checks, and runbook drift. Attach before/after screenshots to
   UI PRs. Small safe fixes fill the time left over; a week of only small fixes
   while the top item sits untouched needs its reason in the weekly update.
-- **Keep the queue small.** Before opening another PR, check the ones this
-  operation already opened. Merge those it is allowed to merge. If three or
-  more are still waiting, update, rebase or fix CI on those instead of adding
-  more. Close a PR this operation opened only when it is superseded, and say
-  which PR replaced it.
+- **Keep the queue small.** Before opening another PR, merge the ones this
+  operation opened and may merge. If three or more still wait, update, rebase or
+  fix CI on those instead. Close a PR this operation opened only when it is
+  superseded, and say which PR replaced it.
 - **Decide what is yours; ask once for the rest.** A choice that is reversible,
   inside the runbook's authority and inside its cost limit is the operator's:
   make it, record it in `decisions.md` with how to undo it, and mention it in
@@ -125,7 +126,7 @@ migrating it to match an example. Verify installed APIs against official docs.
 | Area | Read when |
 | --- | --- |
 | [Routines](references/routines.md) | Running any mode |
-| [Schedules](references/schedules.md) | Setting up or repairing timers, or a run was blocked from shipping |
+| [Schedules](references/schedules.md) | Setting up or repairing timers and shipping authority |
 | [Runbook template](references/runbook-template.md) | Bootstrapping or filling gaps in the operating contract |
 | [Observability](references/observability.md) | Logs, metrics, alarms or telemetry are missing or unreliable |
 | [Quality gates](references/quality-gates.md) | Reviewing CI, tests, deployments or rollback |
@@ -174,9 +175,9 @@ migrating it to match an example. Verify installed APIs against official docs.
 
 ## Fixing a production defect
 
-1. Reproduce with a synthetic input or a failing test. Logs establish symptoms;
-   a sanitized request id can correlate them but is not alone a reproduction.
-   If reproduction is unavailable, report the gap and seek the missing evidence.
+1. Reproduce with a synthetic input or a failing test. Logs and sanitized request
+   ids show symptoms, not a reproduction. Without one, report the gap and seek
+   the missing evidence.
 2. Use an isolated worktree from `origin/main`, or the existing PR branch when
    building on it. New branches do not track `origin/main`. Leave the owner's
    checkout, stashes and unrelated branches alone.
@@ -194,9 +195,8 @@ migrating it to match an example. Verify installed APIs against official docs.
    necessary action. Record the incident, evidence and outstanding verification.
 
 Do not start an experiment without evidence. Prioritize incidents by impact;
-finish a bounded useful slice and record the rest. Outside incidents, a daily
-run ships at least one improvement PR (see Autonomy); a no-change day needs a
-stated reason, such as a deploy freeze or a full queue of open PRs.
+finish a bounded useful slice and record the rest. Outside incidents, a daily run
+that ships no improvement states why, such as a deploy freeze or a full queue.
 
 ## Reporting
 
@@ -237,15 +237,14 @@ within previously authorized procedures; an incident does not grant new powers.
 ## Editing and validation
 
 Managed by chezmoi. Edit the source at
-`~/.local/share/chezmoi/dot_claude/skills/operate-app/`. The `executable_` prefix on
-source scripts becomes an executable installed filename, such as `run.sh`.
-Preview with `chezmoi diff --recursive --exclude scripts ~/.claude/skills/operate-app` before applying with
+`~/.local/share/chezmoi/dot_claude/skills/operate-app/`. The `executable_` prefix
+on scripts is dropped on install. Preview with `chezmoi diff --recursive --exclude scripts ~/.claude/skills/operate-app` before applying with
 `chezmoi apply --exclude scripts ~/.claude/skills/operate-app` within the requested scope.
 
-This skill improves from use. A scheduled run doesn't edit it; it notes what was
-wrong, missing or wasted time in `skill-lessons.md` (see `routines.md`). A session
-working with the owner folds those notes in and clears them. Keep app-specific
-lessons in that app's runbook. Add general guidance here only when it changes a
+A scheduled run doesn't edit this skill; it notes what was wrong, missing or
+wasted time in `skill-lessons.md` (see `routines.md`). A session working with the
+owner folds those notes in and clears them. Keep app-specific lessons in that
+app's runbook. Add general guidance here only when it changes a
 future operator's decisions, and tighten or replace before adding.
 
 Assume the source repository is public. Use made-up examples: no app names,

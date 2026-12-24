@@ -14,16 +14,23 @@ handful of steps; do lookups and small fixes yourself.
   confidently as a right one. Reproduce anything surprising.
 - Gives a clock time to stop, ahead of the next scheduled run, and makes sure
   nothing is left running.
+- Starts fresh when its context passes about 200k tokens: writes the open items to
+  a file first, and the new session begins from that. Every small check in a long
+  session pays for all of it again.
 - Settles questions that the runbook covers. An approval passed on by another
   agent is not the owner's approval.
 
 ## What a brief says
 
+One deliverable per helper, written to a file as it goes. At about 200k tokens the
+helper stops and reports what is left; the rest goes to a new helper.
+
 1. The problem and who it affects, and what is already known or ruled out.
 2. What to read first: the runbook, repo guidance, the files that matter.
 3. What is off limits, as exact paths or pages, and until when. Check the list:
    "everything in this file" often covers more than was meant.
-4. Setup: its own worktree and branch from the default branch, tool paths, locks.
+4. Setup: its own worktree and branch from the default branch, its own scratch
+   folder, tool paths, locks.
 5. Limits: no push, deploy, production write, new data collection, spend,
    credentials or legal text. Live sites are read-only, with analytics blocked.
 6. Proof: what to break on purpose, what to measure before and after, screenshots
@@ -35,9 +42,16 @@ handful of steps; do lookups and small fixes yourself.
 
 - Put full builds and browser suites behind a lock file (`flock <file> <command>`)
   and allow two at once at most.
+- Give each helper its own scratch folder. In a shared one they overwrite each
+  other's files.
+- Tests on fixed ports fail, or test the other copy, when two runs share a machine.
+  Give each run its own ports, or put them behind the lock too.
+- Never end a check in `| tail` or another command that hides its exit code: a
+  failed run then looks like a pass. Write the output to a file, check the exit
+  code, then read the end of the file.
 - Don't wait with `pgrep -f '<text>'`: it finds the waiting command itself and
   never ends. Match process names with `pgrep -x`, or wait on a lock.
 - Shell aliases that ask before overwriting hang an unattended command. Use
-  `command cp -f` and the like.
+  `command cp -f`, `command rm -f` and the like.
 - Before removing a worktree or stopping a process, check that this work created
   it and that nothing in it is uncommitted or unpushed.

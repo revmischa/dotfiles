@@ -68,6 +68,13 @@ authority. For another scheduler, use the same intent:
 
 ## Daily run
 
+Two rules for every command:
+
+- The shell may be zsh with aliases. Put more than a one-liner in a `bash` script
+  file, quote globs, and use `command ls`, `command mv -f` and `command rm -f`.
+- Print counts and the first 40 lines; save the rest to a file. Everything printed
+  is sent again with each later request.
+
 1. **Resume.** Run this skill's `scripts/morning.sh <repo>`: runs since the last
    good one, commits, pull requests, CI, unfinished worktrees, addresses, alarm
    history, open decisions and the last update. `unknown` means that check didn't
