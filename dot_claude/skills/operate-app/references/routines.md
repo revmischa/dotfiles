@@ -286,6 +286,10 @@ authority. For another scheduler, use the same intent:
    normal review path; routine timestamps belong in local state. Finish the update
    after the post-deploy watch, with its result in place of "pending". Report using
    `SKILL.md` and record delivery separately from completion of the work.
+10. **Pass on what you learned.** If this skill was wrong, silent or cost time, add
+   a dated line to `skill-lessons.md` in the folder above this app's state: what
+   happened, and what the skill should say. Facts about the app go in its runbook
+   instead. Nothing to add is the usual case.
 
 ## Health check
 
@@ -321,6 +325,9 @@ Add to the daily review, recording what was actually completed:
 - Cost by service and per core action, idle resources and quota headroom. Inspect
   infrastructure previews for drift within the permitted access scope.
 - Full browser walk at desktop and phone widths, plus measured performance changes.
+- Release safety: the date of the last rollback rehearsal, whether the release
+  scripts changed since, and whether the gate still runs what production runs
+  (`release-safety.md`).
 - Recovery readiness: inspect backup age and prior restore evidence. An actual
   restore, access to its contents or resource deletion requires an approved drill,
   isolated destination, access restrictions and cleanup plan. Do not copy prod

@@ -87,6 +87,12 @@ the CDN and function URL actually deliver.
 - Backups that have been restored at least once. Point-in-time recovery on the
   table, versioning plus lifecycle on user-data buckets, stateful resources
   retained and protected in prod.
+- Slow first visits on serverless: measure how long a real first request takes on
+  a new server and on one that is only kept warm. A framework's warm-up ping can
+  return before the app's code is loaded, so a "warm" server still makes its first
+  visitor wait. Load the app during the ping, not at start-up, where it slows
+  servers that nobody pinged. Measure on a stage with the same warm setting as
+  production, and check the memory left.
 - Know the runtime and certificate dates: upgrade the Node runtime before the
   Lambda deprecation notice, not after.
 

@@ -23,7 +23,8 @@ it in CI so the count can only go down. Never a big-bang "strict mode" PR.
 | Infra diff | infra changes show a preview on the PR; stateful replacements fail |
 | Merge rules | PR required, checks required, no force-push, on main and the prod branch |
 | Deploy | dev automatically from main; prod by an explicit promotion; both followed by smoke |
-| Rollback | one documented command or revert path, tried at least once |
+| Release | one command: gate, guard, deploy, live check (`release-safety.md`) |
+| Rollback | one documented command, rehearsed on dev since the release scripts last changed |
 | Watch | error rate read 15 minutes after each prod deploy |
 
 ## TypeScript
@@ -157,8 +158,9 @@ skip hooks, and do not rely on them.
   daily ops docs cost a build and a release each time.
 - **Rollback** is a known, authorized path to a retained release or tested
   revert. Record commands, permissions and compatible data/schema versions in
-  the runbook. Verify in dev within deploy authorization; do not assume an old
-  binary can read data written by the current release.
+  the runbook. Rehearse it on dev within deploy authorization
+  (`release-safety.md`); do not assume an old binary can read data written by the
+  current release.
 - **Gradual traffic shifting** (Lambda aliases with canary or linear deployment
   and alarm-triggered rollback) where the framework exposes it and the traffic
   justifies it.

@@ -128,10 +128,12 @@ migrating it to match an example. Verify installed APIs against official docs.
 | [Runbook template](references/runbook-template.md) | Bootstrapping or filling gaps in the operating contract |
 | [Observability](references/observability.md) | Logs, metrics, alarms or telemetry are missing or unreliable |
 | [Quality gates](references/quality-gates.md) | Reviewing CI, tests, deployments or rollback |
+| [Release safety](references/release-safety.md) | Setting up a new app's releases, changing how one deploys, rolling back, or planning a refactor; has guard and rollback scripts to copy |
 | [Browser checks](references/browser-checks.md) | Walking the product or adding smoke coverage |
 | [Growth and revenue](references/growth-and-revenue.md) | Reviewing funnels, experiments or payments |
 | [Legal and liability](references/legal-and-liability.md) | A change affects data, claims, licences or obligations |
 | [Architecture and cost](references/architecture-and-cost.md) | Reviewing cost, reliability or maintainability |
+| [Working with helpers](references/helpers.md) | One session is leading several agents |
 | [operate-analytics](../operate-analytics/SKILL.md) (companion skill) | Deciding what to improve, finding where users or search traffic are lost, or adding events, funnels and Search Console reporting |
 
 ## Bootstrap
@@ -145,9 +147,13 @@ migrating it to match an example. Verify installed APIs against official docs.
    latency, cost and revenue where applicable. Record sources, windows, filters
    and gaps in `docs/ops/metrics.md`. Run the `operate-analytics` audit for what
    the app can't measure yet, and ask the owner about the product-events row.
-4. Prioritize gaps that prevent or detect user harm: required CI, production-build
-   smoke, stage-specific smoke, a verified rollback path, safe logs and alarms.
-   Prepare small changes and previews before requesting any required approval.
+4. Close the gaps that prevent or detect user harm, in this order: stored data
+   protected and recoverable; one release command behind a gate and a guard
+   against deleting data; a rollback rehearsed on dev; alarms that reach the
+   owner; an outside check that the site is up; safe logs. `release-safety.md`
+   has the design and scripts to copy. For a new app do this before the first
+   real user, and feature work after it. Prepare small changes and previews
+   before requesting any required approval.
 5. Prepare agent-independent monitoring and one durable agent schedule using
    `references/routines.md`. Install only within the authorized scheduling scope.
    A schedule is only active when all of these hold: a subscription token in
@@ -230,7 +236,15 @@ source scripts becomes an executable installed filename, such as `run.sh`.
 Preview with `chezmoi diff --recursive --exclude scripts ~/.claude/skills/operate-app` before applying with
 `chezmoi apply --exclude scripts ~/.claude/skills/operate-app` within the requested scope.
 
-Keep app-specific lessons in that app's runbook. Add general guidance here only
-when it changes a future operator's decisions. After changing automation, run
+This skill improves from use. A scheduled run doesn't edit it; it notes what was
+wrong, missing or wasted time in `skill-lessons.md` (see `routines.md`). A session
+working with the owner folds those notes in and clears them. Keep app-specific
+lessons in that app's runbook. Add general guidance here only when it changes a
+future operator's decisions, and tighten or replace before adding.
+
+Assume the source repository is public. Use made-up examples: no app names,
+domains, account or resource ids, usage or cost figures, incidents, unfixed
+weaknesses or the owner's words, in files, commits or pull requests. Read the
+whole diff for these before each push. After changing automation, run
 `python3 scripts/test_scripts.py` from this skill directory; after changing
 authority or workflow, have an independent reader walk realistic modes.
