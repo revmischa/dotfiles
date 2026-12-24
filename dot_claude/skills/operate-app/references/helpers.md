@@ -52,7 +52,8 @@ prints it (the newest `usage` in its transcript), to run after each finished pie
   failed run then looks like a pass. Write the output to a file, check the exit
   code, then read the end of the file.
 - Don't wait with `pgrep -f '<text>'`: it finds the waiting command itself and
-  never ends. Match process names with `pgrep -x`, or wait on a lock.
+  never ends. Match process names with `pgrep -x`, or wait on a lock. `pkill -f`
+  kills its own shell the same way, and the rest of the command never runs.
 - Shell aliases that ask before overwriting hang an unattended command. Use
   `command cp -f`, `command rm -f` and the like.
 - Before removing a worktree or stopping a process, check that this work created

@@ -34,6 +34,10 @@ docs out of what identifies the tested code. Overriding a check, or adding an ex
 the guard, is the owner's decision: write down the reason and who approved it. A
 scheduled run never does either. Print the rollback command whenever a check fails after the deploy.
 
+When a release clears the whole CDN, the next visitor to each page waits for a
+server. Put small fixes into one release a day, clear only what changed where the
+stack allows it, and compare speed only between periods with as many releases.
+
 ## Two ways back
 
 | | Quick | Full |

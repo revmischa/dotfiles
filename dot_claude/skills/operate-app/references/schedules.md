@@ -199,6 +199,22 @@ Do not create credentials, enable lingering, or change shared permissions merely
 to resolve a missing capability. Carry forward existing authorization, prepare
 any remaining decision, and continue independent work.
 
+## Less often than daily
+
+An app that changes little can run every other day. Keep the daily timer and let
+the service skip days, in a drop-in for `<service>.d/`. The remainder, 0 or 1,
+picks which days (counted in UTC):
+
+```ini
+[Service]
+ExecCondition=/bin/sh -c '[ $(( $(date +%%s) / 86400 %% 2 )) -eq 0 ]'
+```
+
+`OnCalendar=*-*-1/2` would run on the 31st and again on the 1st. A skipped day
+sends no heartbeat, so set the heartbeat's period to two days in the same change.
+To stop an app's runs, disable the timer and pause its heartbeat, and leave its
+alarms and uptime checks on.
+
 ## Other schedulers
 
 Use an already established scheduler when it has the required repo, tools and
