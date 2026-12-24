@@ -46,6 +46,10 @@ jq -r '.owner_decisions[]? | [(input_filename | split("/")[-2]), .raised, (.ask 
 - **Before listing,** check that each one is still open: the runbook's Authority
   table, `decisions.md`, pull requests merged since, and the setting itself.
   Answers often arrive in another session.
+- **When the list passes about ten,** rank it instead of adding to the end: first
+  what blocks money or leaves people exposed, then small safe items that one "yes"
+  can cover, then what only the owner can do, with minutes for each. Number every
+  row, so one short reply settles most of it.
 - **When settled,** move it to `owner_decisions_closed` with the date and how, and
   leave it out of the update. A session that gets an answer from the owner
   records it in the runbook or `decisions.md` the same day, so the next run finds

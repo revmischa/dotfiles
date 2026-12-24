@@ -27,7 +27,10 @@ Put the whole release in one script that people, CI and scheduled runs all use:
    names its commit. A smoke run before that tests the old version.
 7. **Check the live site** read-only, then watch errors for 15 minutes.
 
-Allow one release at a time per app. Overriding a check, or adding an exception to
+Allow one release at a time per app, from dev to the last live check, and merge
+nothing during it: a docs-only merge between dev and production changes the tree,
+and a check that compares the whole tree then refuses the release. Better, leave
+docs out of what identifies the tested code. Overriding a check, or adding an exception to
 the guard, is the owner's decision: write down the reason and who approved it. A
 scheduled run never does either. Print the rollback command whenever a check fails after the deploy.
 
