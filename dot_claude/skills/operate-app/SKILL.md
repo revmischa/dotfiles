@@ -138,8 +138,9 @@ migrating it to match an example. Verify installed APIs against official docs.
 
 ## Bootstrap
 
-1. Map the product, critical paths, auth, payments, infra, CI, deploy and rollback
-   paths. Verify the account, region and stage for every operational command.
+1. Check whether another person or session is already building the app; agree who
+   does what and stay out of their checkout. Map the product, critical paths,
+   auth, payments, infra, CI, deploy and rollback paths. Verify the account, region and stage for every operational command.
 2. Create `docs/ops/runbook.md` from the template. Mark missing access, approvals
    and unknown values explicitly. Continue local work when production access is
    unavailable; lack of access is not evidence that production is healthy.
@@ -151,9 +152,13 @@ migrating it to match an example. Verify installed APIs against official docs.
    protected and recoverable; one release command behind a gate and a guard
    against deleting data; a rollback rehearsed on dev; alarms that reach the
    owner; an outside check that the site is up; safe logs. `release-safety.md`
-   has the design and scripts to copy. For a new app do this before the first
-   real user, and feature work after it. Prepare small changes and previews
-   before requesting any required approval.
+   has the design, and scripts for the guard and quick rollback. For a new app do
+   this before the first real user, and feature work after it.
+   Ask the owner everything in one message, each with a recommendation: the cloud
+   account and monthly budget (its own account when others hold live apps), a dev
+   stage, how runs ship, whether they may roll back, the schedule, where alerts
+   go, and how long deleted personal files stay recoverable. Being asked to run an
+   app covers local work and pull requests, not these.
 5. Prepare agent-independent monitoring and one durable agent schedule using
    `references/routines.md`. Install only within the authorized scheduling scope.
    A schedule is only active when all of these hold: a subscription token in

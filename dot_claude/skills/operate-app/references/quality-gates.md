@@ -118,6 +118,10 @@ schedule:      smoke prod every 30 to 60 minutes -> alert on failure
                weekly: audit, dependency updates, infra drift check
 ```
 
+- Count hosted CI minutes before adding a schedule: a one-minute job every half
+  hour is about 1,440 minutes a month on a private repo. An uptime service can do
+  the frequent check for less.
+
 - Deploy jobs share a concurrency group with `cancel-in-progress: false`; PR jobs
   cancel superseded runs.
 - AWS access through GitHub OIDC and a role scoped to the app's stack. No
@@ -127,7 +131,7 @@ schedule:      smoke prod every 30 to 60 minutes -> alert on failure
   notes and verify the changes; merge only with the applicable authorization.
 - Path filters and required checks do not mix: a required check that never runs
   blocks the PR forever. Prefer always running and exiting early.
-- Keep CI under about ten minutes. Slow gates get bypassed in spirit; cache,
+- Keep CI under about ten minutes, and the local gate under five. Slow gates get bypassed in spirit; cache,
   split and parallelise instead of dropping checks.
 
 ## Merge and promotion rules
@@ -150,7 +154,8 @@ skip hooks, and do not rely on them.
 
 ## Deploy safety
 
-- **Dev first, always.** Verify the change on dev through the real user path
+- **Dev first, always.** An app without a dev stage gets one before its first real
+  users. Verify the change on dev through the real user path
   before promoting.
 - **Post-deploy smoke** on both stages, red on failure and visible in the daily
   health read.
@@ -163,7 +168,8 @@ skip hooks, and do not rely on them.
   current release.
 - **Gradual traffic shifting** (Lambda aliases with canary or linear deployment
   and alarm-triggered rollback) where the framework exposes it and the traffic
-  justifies it.
+  justifies it. If a tenth of ten minutes' traffic is a few dozen requests, one
+  failure can't be told from chance; a fast rollback does more.
 - **Data changes** are expand, migrate, contract: every deploy works with the
   schema one version back. Stateful resources are retained and protected in prod;
   a preview that replaces a table, bucket or user pool fails CI.

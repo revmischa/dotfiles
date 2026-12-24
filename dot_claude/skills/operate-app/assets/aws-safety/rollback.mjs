@@ -13,6 +13,9 @@
 // It does not touch the database, the crons and workers, CloudFront's own code, or files in public/
 // that kept their name. And the next deploy ships main again: revert the bad commit first.
 //
+// The deploy tool doesn't know the settings were changed here, and leaves alone what it believes is
+// already right. RELEASE_SHA in the server's environment, new with every release, makes it write them.
+//
 // Keep this file the same in every app; only rollback.json differs. It uses the AWS CLI
 // and whatever AWS_PROFILE says, and never prints a setting's value.
 import { execFile } from "node:child_process";
@@ -48,17 +51,21 @@ const vars = (v) => v.Environment?.Variables ?? {};
 const settings = (v) => ({ Handler: v.Handler, Runtime: v.Runtime, MemorySize: v.MemorySize, Timeout: v.Timeout });
 const same = (a, b) => a.CodeSha256 === b.CodeSha256;
 const changedVars = (a, b) => [...new Set([...Object.keys(vars(a)), ...Object.keys(vars(b))])].filter((k) => vars(a)[k] !== vars(b)[k]).sort();
-const current = versions.find((v) => same(v, live) && !changedVars(v, live).length) ?? versions.find((v) => same(v, live));
+const settingsDiffer = (a, b) => JSON.stringify(settings(a)) !== JSON.stringify(settings(b));
+const current = versions.find((v) => same(v, live) && !changedVars(v, live).length && !settingsDiffer(v, live)) ?? versions.find((v) => same(v, live));
+// The newest one that would change something: other code, or the same code with other settings. The
+// commit in RELEASE_SHA alone doesn't count: that is the same release sent out twice.
+const previous = versions.find((v) => (!current || +v.Version < +current.Version) && (!same(v, live) || settingsDiffer(v, live) || changedVars(v, live).some((k) => k !== "RELEASE_SHA")));
 
 if (action === "list") {
   for (const v of versions.slice(0, 15)) {
-    console.log(`${v.Version.padStart(5)}  ${v.LastModified.slice(0, 19)}Z  ${(vars(v).RELEASE_SHA ?? "").slice(0, 8).padEnd(8)}  ${(v.CodeSize / 1e6).toFixed(0)} MB${v === current ? "  <- running" : ""}`);
+    console.log(`${v.Version.padStart(5)}  ${v.LastModified.slice(0, 19)}Z  ${(vars(v).RELEASE_SHA ?? "").slice(0, 8).padEnd(8)}  ${(v.CodeSize / 1e6).toFixed(0)} MB${v === current ? "  <- running" : v === previous ? "  <- previous" : ""}`);
   }
   if (!current) console.log("The running code has no numbered copy.");
   process.exit(0);
 }
 
-const wanted = target === "previous" ? versions.find((v) => (!current || +v.Version < +current.Version) && !same(v, live)) : versions.find((v) => v.Version === target);
+const wanted = target === "previous" ? previous : versions.find((v) => v.Version === target);
 if (!wanted) throw new Error(`no version ${target} of ${name}`);
 say(`${name}: ${current ? `version ${current.Version}` : "unnumbered code"} -> version ${wanted.Version} (${wanted.LastModified.slice(0, 19)}Z)`);
 
@@ -82,9 +89,9 @@ try {
     say("old code running");
   }
   const names = changedVars(wanted, live);
-  const settingsDiffer = JSON.stringify(settings(wanted)) !== JSON.stringify(settings(live));
-  if (names.length || settingsDiffer) {
-    say(`settings that differ: ${[...names, ...(settingsDiffer ? ["memory, timeout or runtime"] : [])].join(", ")}`);
+  const resized = settingsDiffer(wanted, live);
+  if (names.length || resized) {
+    say(`settings that differ: ${[...names, ...(resized ? ["memory, timeout or runtime"] : [])].join(", ")}`);
     if (flag === "--keep-env") say("left as they are");
     else {
       const file = join(dir, "config.json");

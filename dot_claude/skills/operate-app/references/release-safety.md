@@ -17,7 +17,8 @@ Put the whole release in one script that people, CI and scheduled runs all use:
 2. **Record the pass** against the exact code (a commit status, or a hash of the
    tree). The deploy step refuses code without one, wherever it was pushed from.
    That works without branch protection, and when hosted CI is down.
-3. **Dev first**, with its own checks, when there is a dev stage.
+3. **Dev first**, with its own checks. An app without a dev stage gets one before
+   its first real users.
 4. **Guard.** Preview the infrastructure change and refuse it if anything that
    holds data or the site's address would be deleted, replaced or unprotected. A
    preview that fails or can't be read is a refusal too.
@@ -26,8 +27,9 @@ Put the whole release in one script that people, CI and scheduled runs all use:
    names its commit. A smoke run before that tests the old version.
 7. **Check the live site** read-only, then watch errors for 15 minutes.
 
-Allow one release at a time per app. An override takes a written reason and is
-logged. Print the rollback command whenever a check fails after the deploy.
+Allow one release at a time per app. Overriding a check, or adding an exception to
+the guard, is the owner's decision: write down the reason and who approved it. A
+scheduled run never does either. Print the rollback command whenever a check fails after the deploy.
 
 ## Two ways back
 
@@ -38,11 +40,21 @@ logged. Print the rollback command whenever a check fails after the deploy.
 | Covers | The server only | Server, workers, crons and infrastructure code |
 | Use | First, when pages are failing | Next, so the next release doesn't bring the fault back |
 
+Both need a rollback approval recorded in the runbook. Ask for it at bootstrap and
+pass it to `approve.sh --approve`, because the night a release breaks the site is
+too late to ask. Without one, stop releasing, alert the owner at once with the
+exact command, and keep watching. Quick and full for the same fault count as one
+rollback under the stop conditions.
+
 - Mark the version that was left as bad; the gate refuses it until the code
   changes.
-- Add a commit with the old files. Never force-push. After a rollback, an ordinary
-  merge silently leaves out the commits that were rolled back, so release the
-  default branch's exact files.
+- Where the default branch deploys, revert the bad commit on it. Where a separate
+  release branch does, add a commit with the old files; an ordinary merge
+  afterwards silently leaves out the commits that were rolled back, so release the
+  default branch's exact files. Never force-push.
+- A quick rollback changes settings behind the deploy tool's back, and the tool
+  leaves alone what it believes is already right. Put the commit or build id in
+  the server's environment, so every release writes all settings again.
 - Run today's release scripts on the old code, not the scripts it came with.
 - Neither way undoes data. Every release has to work with the data the next one
   writes (expand, migrate, contract).
@@ -58,36 +70,39 @@ may no longer install or build.
 
 ## Data
 
-- Turn on delete protection, point-in-time recovery and bucket versioning when a
-  store is created. Recovery only reaches back to the day it was switched on.
+- Turn on delete protection and point-in-time recovery when a store is created.
+  Recovery only reaches back to the day it was switched on.
+- Bucket versioning protects files the same way, but old versions outlive a user's
+  delete. For personal files, agree the period with the owner and check the
+  privacy text and account deletion first.
 - `protect` in a deploy tool may only stop removing the whole app. Check what
   happens when one resource is renamed or taken out of the code.
 - A copy in the same cloud account is lost with the account. Report that gap.
-- Do one restore drill per kind of store with made-up data, and time it. A
-  restored table can come back without its expiry, recovery and protection.
+- With the owner's approval, do one restore drill per kind of store, with made-up
+  data outside production, and time it. A restored table can come back without its expiry, recovery and protection.
 - Restoring also brings back what people deleted on purpose. Look before putting
   rows or files back.
-- Versioned files outlive a user's delete. Check the privacy text and account
-  deletion before turning versioning on for personal files.
 
 ## Kit for AWS, SST and OpenNext
 
-`assets/aws-safety/` holds files that work in any such app. Copy them to
+`assets/aws-safety/` holds the guard and the quick rollback. Copy the files to
 `infra/safety/`, keep them the same everywhere, and run
-`node --test infra/safety/guard-check.mjs` in the gate.
+`node --test infra/safety/guard-check.mjs infra/safety/rollback-check.mjs` in the
+gate. The rest of the release command is yours to write for the app: the gate, its
+record, the lock, waiting for the new version, the live check, the full rollback
+and marking a version bad.
 
 | File | Does | Set up |
 | --- | --- | --- |
 | `guard.mjs`, `guard.json` | Refuses a dangerous preview; also reads `pulumi preview --json` | Exceptions need a name, a reason and an end date |
-| `protect.ts` | Second lock, inside the deploy tool | Call `protectWhatHoldsData()` before anything is declared |
-| `deploy.sh` | Preview, guard, deploy the same build | The site's `buildCommand` must do nothing when `SITE_PREBUILT` is set |
-| `rollback.mjs` | Quick rollback through numbered Lambda versions | Publish versions on the server function (`versioning: true`); copy `rollback.example.json` to `rollback.json`; allow for deploys that keep old static files |
+| `protect.ts` | Second lock, inside the deploy tool | Import it inside `run()` in `sst.config.ts` and call `protectWhatHoldsData()` before anything is declared. It uses SST's globals, so leave it out of the app's own typecheck |
+| `deploy.sh` | Preview, guard, deploy the same build | On the site: `buildCommand: process.env.SITE_PREBUILT ? "true" : undefined` |
+| `rollback.mjs` | Quick rollback through numbered Lambda versions | On the site: `transform: { server: { versioning: true } }`, `RELEASE_SHA` in `environment`, and `assets.purge` left off so open tabs keep their files. Copy `rollback.example.json` to `rollback.json`; `ROLLBACK_CONFIG=<file>` points it at dev |
 
-Removing a protected resource on purpose takes two releases: release the
-protection, then remove it from the code.
-
-Skip gradual traffic shifting at low traffic. If a tenth of ten minutes' traffic
-is a few dozen requests, one failure can't be told from chance.
+The first release with versions has nothing to go back to; the second does. Any
+rule that deletes a bucket's files by age, a new one too, needs an exception in
+`guard.json`. Removing a protected resource on purpose takes two releases: release
+the protection, then remove it from the code.
 
 ## Tests that hold up a refactor
 

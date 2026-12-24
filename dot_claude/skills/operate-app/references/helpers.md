@@ -6,8 +6,8 @@ handful of steps; do lookups and small fixes yourself.
 
 ## The lead
 
-- Ships. Helpers commit locally; the lead reads the diff, reruns the check that
-  matters and releases, one release per app at a time.
+- Ships, where the runbook authorizes it. Helpers commit locally; the lead reads
+  the diff, reruns the check that matters and releases, one per app at a time.
 - Divides by files, not by topic. Two helpers in one repo each get folders the
   other stays out of, and one place to write requests for each other.
 - Checks claims before repeating them. A helper reports a wrong finding as
