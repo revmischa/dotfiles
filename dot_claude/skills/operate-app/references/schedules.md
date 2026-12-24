@@ -157,9 +157,9 @@ runs on this host. The owner's own sessions keep them. It is JSON with any of:
 | `skillOverrides` | skill name to `"off"` |
 | `deniedMcpServers` | a list of `{"serverName": "<name>"}` |
 
-It can only take access away: the wrapper refuses to start with anything else in
-the file, and approvals are unaffected. A mistake stops every app's runs, so start
-one health service by hand after each edit. Before listing a tool, check in the
+It can only take access away, and approvals are unaffected. With a mistake or
+anything else in the file, the wrapper ignores all of it and says so on the first
+line of the transcript, so start one health service by hand after each edit. Before listing a tool, check in the
 transcripts that no run used it, and keep what a run needs in an incident.
 Compare a run's starting context before and after.
 
