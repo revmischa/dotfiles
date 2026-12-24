@@ -9,7 +9,8 @@
 #       time. The run waits and tries once more if the reset leaves at least a
 #       quarter of the run limit.
 # Owner approvals written by approve.sh (<config>/operate-app/<repo-id>.settings.json)
-# are passed to the CLI with --settings and named in the daily prompt.
+# are passed to the CLI with --settings and named in the daily prompt. A
+# trim.json in the same folder hides tools, plugins and skills from both modes.
 # Any non-zero exit pings "$OPERATE_APP_HEARTBEAT_URL/fail" when one is set.
 set -euo pipefail
 umask 077
@@ -48,6 +49,7 @@ if [ "$mode" = daily ]; then limit=${OPERATE_APP_DAILY_LIMIT:-4h}; else limit=${
 # What the owner approved for this checkout's runs, for the permission check.
 # Health runs are read-only and never get it.
 operate_settings
+trim=$(dirname -- "$settings")/trim.json
 claude_args=()
 approved=''
 if [ "$mode" != daily ]; then
@@ -64,6 +66,14 @@ PY
   claude_args+=(--settings "$settings")
 else
   settings=none
+fi
+if [ -f "$trim" ]; then
+  base=$settings
+  [ "$base" != none ] || base=-
+  merged=$(python3 "$here/trim_settings.py" "$base" "$trim") || exit 2
+  claude_args=(--settings "$merged")
+else
+  trim=none
 fi
 heartbeat=${OPERATE_APP_HEARTBEAT_URL:-}
 [ -z "$heartbeat" ] || [[ $heartbeat = https://* ]] || { echo 'OPERATE_APP_HEARTBEAT_URL must be https' >&2; exit 2; }
@@ -148,7 +158,7 @@ case "$limit" in *h) limit_s=$((${limit%h} * 3600)) ;; *m) limit_s=$((${limit%m}
 marker=$(mktemp "$state/runs/.start-XXXXXXXX")
 cd -- "$repo"
 deadline=$(($(date +%s) + limit_s))
-echo "== operate-app $mode repo=$repo start=$(date -u +%FT%TZ) limit=$limit permission=$permission settings=$settings" >>"$log"
+echo "== operate-app $mode repo=$repo start=$(date -u +%FT%TZ) limit=$limit permission=$permission settings=$settings trim=$trim" >>"$log"
 run_agent "$prompt" "$limit_s"
 limited=''
 # Runs stopped by the same limit would all start again at the reset, so each repo

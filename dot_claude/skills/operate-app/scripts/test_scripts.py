@@ -51,7 +51,7 @@ class ScriptsTest(unittest.TestCase):
         self.scripts = self.root / "scripts"
         self.scripts.mkdir()
         source = Path(__file__).resolve().parent
-        for name in ("install-timer.sh", "run.sh", "common.sh", "approve.sh", "morning.sh"):
+        for name in ("install-timer.sh", "run.sh", "common.sh", "approve.sh", "morning.sh", "trim_settings.py"):
             src = source / name
             if not src.exists():
                 src = source / ("executable_" + name)
@@ -461,6 +461,36 @@ class ScriptsTest(unittest.TestCase):
         args = json.loads((self.root / "claude.json").read_text())["args"]
         self.assertNotIn("--settings", args)
         self.assertNotIn("owner has approved", args[1])
+
+    def test_trim_file_hides_tools_and_cannot_allow_any(self):
+        self.assertEqual(self.approve("--ship", "merge", "--branch", "main").returncode, 0)
+        approvals = json.loads(self.settings_file().read_text())
+        trim = self.root / "config/operate-app/trim.json"
+        narrow = {
+            "permissions": {"deny": ["mcp__example__create_*"]}, "enabledPlugins": {"a@b": False},
+            "skillOverrides": {"c": "off"}, "deniedMcpServers": [{"serverName": "d"}],
+        }
+        trim.write_text(json.dumps(narrow))
+        for mode, expected in (("daily", {**approvals, **narrow}), ("health", narrow)):
+            result = self.run_agent(mode)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            args = json.loads((self.root / "claude.json").read_text())["args"]
+            self.assertEqual(args.count("--settings"), 1)
+            self.assertEqual(json.loads(args[args.index("--settings") + 1]), expected)
+            self.assertEqual("owner has approved" in args[1], mode == "daily")
+        (self.root / "claude.json").unlink()
+        for wider in (
+            '{"permissions": {"allow": ["Bash"]}}', '{"permissions": {"deny": [], "defaultMode": "auto"}}',
+            '{"autoMode": {}}', '{"enabledPlugins": {"a@b": true}}', '{"enabledPlugins": {"a@b": 0}}',
+            '{"skillOverrides": {"c": "on"}}', '{"skillOverrides": {"c": "name-only"}}', '{"hooks": {}}', '[]', '{',
+        ):
+            with self.subTest(wider=wider):
+                trim.write_text(wider)
+                for mode in ("daily", "health"):
+                    result = self.run_agent(mode)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("trim.json", result.stderr)
+        self.assertFalse((self.root / "claude.json").exists())
 
     def test_run_and_approve_agree_on_a_custom_settings_path(self):
         custom = self.root / "elsewhere/approvals.json"

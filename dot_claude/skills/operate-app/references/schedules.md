@@ -143,6 +143,28 @@ owner decision recorded in the runbook, and keep its text no wider than that
 row. If a run is still blocked on an approved action, the update says which
 command; widen the wording of that approval, not the permission mode.
 
+## Hiding what runs never use
+
+Optional. Every request of a run carries the definitions of all connected tools,
+plugins and skills, which can outweigh the work itself. A `trim.json` in
+`~/.config/operate-app/` hides the ones listed, for every app's daily and health
+runs on this host. The owner's own sessions keep them. It is JSON with any of:
+
+| Key | Value |
+| --- | --- |
+| `permissions` | an object with only `deny`: a list of tool names or patterns, such as `mcp__<server>__create_*` |
+| `enabledPlugins` | plugin id to `false` |
+| `skillOverrides` | skill name to `"off"` |
+| `deniedMcpServers` | a list of `{"serverName": "<name>"}` |
+
+It can only take access away: the wrapper refuses to start with anything else in
+the file, and approvals are unaffected. A mistake stops every app's runs, so start
+one health service by hand after each edit. Before listing a tool, check in the
+transcripts that no run used it, and keep what a run needs in an incident.
+Compare a run's starting context before and after.
+
+## Service settings
+
 The installer snapshots `PATH` and `XDG_STATE_HOME` into each service and adds
 the token env file, permission mode and heartbeat URL. It does not
 start a login shell or inherit other variables from the installing terminal.
