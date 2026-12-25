@@ -15,10 +15,9 @@ A rule that doesn't fail the release is a wish. In a repo that has none of this,
 this order, because the clean-up always takes longer than planned:
 
 1. One command (`check`) with the rules that pass today. CI and the release run it, and a
-   hook runs its fast part. Plant one violation of each kind and see it fail.
-2. One flag or rule at a time: fix it, or record it. `assets/quality/ratchet.mjs` (Node, no
-   dependencies) keeps counts per file for the compiler, Biome and file length. It fails when
-   one goes up, and when one went down without being recorded.
+   hook runs its fast part. Plant one violation of each kind and see it fail. A helper that
+   starts with the clean-up instead runs out of context before anything enforces it.
+2. One flag or rule at a time: fix it, or record it, with the ratchet below.
 3. Formatting and import order in commits of their own, listed in `.git-blame-ignore-revs`.
    Merge those without squashing, or the hashes point nowhere.
 
@@ -29,6 +28,34 @@ and such a change has broken a sign-in with every test green.
 Check all managed repos against this at least monthly: which rules really stop a release,
 the ratchet numbers, and whether the hook is executable and `core.hooksPath` points to it.
 A test that fails at random gets its cause fixed, not a rerun: people stop believing it.
+
+## The ratchet
+
+`assets/quality/ratchet.mjs` (Node, no dependencies) keeps counts per file for tsc, Biome,
+ESLint and file length. Copy it as it is to `scripts/quality/`, with its test, and run both in
+`check`. What differs between repos goes in `scripts/quality/ratchet.json`; `--init` fills in
+`files`:
+
+```json
+{
+  "maxLines": 600,
+  "ignore": ["public/"],
+  "checks": [
+    { "reads": "tsc", "command": ["node_modules/.bin/tsc", "--noEmit", "-p", "tsconfig.strict.json"] },
+    { "reads": "biome", "quick": true, "command": ["node_modules/.bin/biome", "lint", "--reporter=json", "--max-diagnostics=none", "."] },
+    { "reads": "eslint", "command": ["node_modules/.bin/eslint", "-f", "json", "."] }
+  ],
+  "files": {}
+}
+```
+
+- A higher number fails. A lower one passes and is printed: two branches that each fixed
+  something merge into a list that is too high, and that must not stop a release. `--update`
+  records it. So does `--commit`, from the hook, for the checks marked `quick`.
+- A checker that broke off fails too, in every mode. One that was killed, printed nothing or
+  looked at no files would otherwise look like an improvement. For tsc the proof is what
+  `--diagnostics` prints at the end. The ratchet adds that flag; inside a `sh -c` command, write
+  it yourself.
 
 ## Audit table (bootstrap and quarterly)
 
@@ -171,8 +198,15 @@ stage-specific configuration requires rebuilding, verify that build before promo
 
 Pre-commit: format and lint staged files. Pre-push: type check and the tests for
 what changed. Hooks are a convenience for fast feedback; CI is the gate. Do not
-skip hooks, and do not rely on them. `assets/quality/pre-commit` runs Biome on staged files
-and refuses one that changed again after it was staged.
+skip hooks, and do not rely on them. `assets/quality/pre-commit` runs Biome on staged files,
+refuses one that changed again after it was staged, and records lower ratchet numbers. Its test
+goes to `scripts/quality/`.
+
+- Worktrees share `core.hooksPath`, so the hook also runs where nothing was installed. There it
+  says that nothing was checked and lets the commit through.
+- On a branch without the folder that `core.hooksPath` names, git runs no hook and says nothing.
+  Use a folder that every branch has, such as `.husky` from an earlier setup. Where there is
+  none, write in the README that a branch from before needs a rebase.
 
 ## Deploy safety
 
