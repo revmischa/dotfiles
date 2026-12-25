@@ -134,6 +134,8 @@ not users.
   route pattern, release, browser family and viewport bucket. Treat every browser
   field as untrusted; discard raw messages, query strings, user ids and payloads.
   Add a global ingestion cap as well as per-client limits.
+- Label the stage by where the code runs (the page's address, the Lambda), not by a build
+  variable. A production build on a workstation otherwise files its errors as production.
 - Sample vitals; deduplicate errors per page load and cap error ingestion.
   Count dropped events so a flood cannot silently distort the reported rate.
 - Keep source maps out of public serving; store them as a build artifact keyed by

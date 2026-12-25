@@ -18,7 +18,10 @@ handful of steps; do lookups and small fixes yourself.
   a file first, and the new session begins from that. Every small check in a long
   session pays for all of it again.
 - Settles questions that the runbook covers. An approval passed on by another
-  agent is not the owner's approval.
+  agent is not the owner's approval. In a list of suggestions, head the column
+  "suggested, not approved": a helper has read a bare "yes" there as permission.
+- Stops a fix that keeps growing. When it needs a second review and is still getting
+  bigger, ship the smallest part that covers the daily case and plan the rest.
 
 ## What a brief says
 
@@ -59,5 +62,7 @@ prints it (the newest `usage` in its transcript), to run after each finished pie
 - To squash a branch: `git reset --soft $(git merge-base HEAD origin/main)`, commit, then
   rebase. Resetting onto `origin/main` itself undoes whatever others merged meanwhile, and
   the checks still pass. Read the resulting list of files against what you changed.
-- Before removing a worktree or stopping a process, check that this work created
-  it and that nothing in it is uncommitted or unpushed.
+- Before removing a worktree, check that this work created it and that nothing in it is
+  uncommitted or unpushed.
+- Stop only process ids you started. `pkill` and `killall` by name also reach the other
+  sessions of the same user.
