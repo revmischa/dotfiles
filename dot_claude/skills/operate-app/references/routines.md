@@ -112,7 +112,7 @@ Two rules for every command:
    conflicts, and merging and deploying the ones the runbook lets this run
    merge. Then work the top of `backlog.md` and ship at least one improvement
    as described under Autonomy in `SKILL.md`: SEO, conversion, UX from the
-   browser walk with screenshots, performance, tests or doc drift. Record
+   browser walk with screenshots (`ux-review.md`), performance, tests or doc drift. Record
    anything blocked once, with the exact change or command needed.
 8. **Browser.** Follow `browser-checks.md` on the applicable stages. Record missing
    browser access as incomplete coverage, not a successful walk.
