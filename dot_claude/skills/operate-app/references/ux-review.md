@@ -42,7 +42,8 @@ A change nobody can see in a before and after picture is a text edit, not a rede
 it that in the update.
 
 Before pushing a new header, footer or template, search the built pages for names and
-addresses: one copied line lands on every page.
+addresses: one copied line lands on every page. Contact links go to a role address or an issue
+tracker, not to a person.
 
 ## Choose and finish
 

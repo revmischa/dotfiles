@@ -59,5 +59,7 @@ prints it (the newest `usage` in its transcript), to run after each finished pie
 - To squash a branch: `git reset --soft $(git merge-base HEAD origin/main)`, commit, then
   rebase. Resetting onto `origin/main` itself undoes whatever others merged meanwhile, and
   the checks still pass. Read the resulting list of files against what you changed.
-- Before removing a worktree or stopping a process, check that this work created
-  it and that nothing in it is uncommitted or unpushed.
+- Before removing a worktree, check that this work created it and that nothing in it is
+  uncommitted or unpushed.
+- Stop only process ids you started. `pkill` and `killall` by name also reach the other
+  sessions of the same user.
