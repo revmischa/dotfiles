@@ -9,6 +9,27 @@ checks does not establish approval or eliminate risk.
 Tighten by ratchet: turn on one rule or flag, fix or baseline what it finds, lock
 it in CI so the count can only go down. Never a big-bang "strict mode" PR.
 
+## Make it count
+
+A rule that doesn't fail the release is a wish. In a repo that has none of this, work in
+this order, because the clean-up always takes longer than planned:
+
+1. One command (`check`) with the rules that pass today. CI and the release run it, and a
+   hook runs its fast part. Plant one violation of each kind and see it fail.
+2. One flag or rule at a time: fix it, or record it. `assets/quality/ratchet.mjs` (Node, no
+   dependencies) keeps counts per file for the compiler, Biome and file length. It fails when
+   one goes up, and when one went down without being recorded.
+3. Formatting and import order in commits of their own, listed in `.git-blame-ignore-revs`.
+   Merge those without squashing, or the hashes point nowhere.
+
+Then someone who didn't write it compares old and new on the same requests. Mechanical fixes
+do change behavior: `a && a.b()` rewritten as `a?.b()` treats an empty string differently,
+and such a change has broken a sign-in with every test green.
+
+Check all managed repos against this at least monthly: which rules really stop a release,
+the ratchet numbers, and whether the hook is executable and `core.hooksPath` points to it.
+A test that fails at random gets its cause fixed, not a rerun: people stop believing it.
+
 ## Audit table (bootstrap and quarterly)
 
 | Gate | Pass means |
@@ -150,7 +171,8 @@ stage-specific configuration requires rebuilding, verify that build before promo
 
 Pre-commit: format and lint staged files. Pre-push: type check and the tests for
 what changed. Hooks are a convenience for fast feedback; CI is the gate. Do not
-skip hooks, and do not rely on them.
+skip hooks, and do not rely on them. `assets/quality/pre-commit` runs Biome on staged files
+and refuses one that changed again after it was staged.
 
 ## Deploy safety
 

@@ -41,6 +41,9 @@ and 4.5:1 contrast.
 A change nobody can see in a before and after picture is a text edit, not a redesign: call
 it that in the update.
 
+Before pushing a new header, footer or template, search the built pages for names and
+addresses: one copied line lands on every page.
+
 ## Choose and finish
 
 Rank by harm times visitors: a blocked task first, then confusion, then looks. Leave pages
