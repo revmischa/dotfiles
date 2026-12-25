@@ -131,6 +131,12 @@ code is held to the standard today and the baseline shrinks over time.
   user B's things. These are the tests that prevent the incident you cannot undo.
 - Reproduce every bug before fixing it and rerun that reproduction afterward.
   Add a regression test when it can detect recurrence.
+- Read why a new test fails before calling it proof. It can fail for its own mistake.
+- Run a protection's test with the site's real configuration. A library that takes the same
+  hook in two places may keep only the later one, and a copy without its options won't show it.
+- Run the one changed test file first, then the full gate.
+- Before calling a failure flaky, run that test alone three times and read the machine's load.
+  If it pressed a button before the page reacted, make it press again; a longer timeout hides it.
 - No network in unit tests. Investigate flaky tests; do not rerun until green
   or silently remove a required check. A quarantine needs the repo's approved
   process and equivalent coverage for any release-critical behavior.

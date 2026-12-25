@@ -45,6 +45,10 @@ Before pushing a new header, footer or template, search the built pages for name
 addresses: one copied line lands on every page. Contact links go to a role address or an issue
 tracker, not to a person.
 
+An existing main page keeps its look unless the owner asked for a redesign. Fix what is
+broken, confusing or slow; send a bigger change as before and after pictures first, one part
+at a time. Restyle freely only on new sites.
+
 ## Choose and finish
 
 Rank by harm times visitors: a blocked task first, then confusion, then looks. Leave pages
