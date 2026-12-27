@@ -134,7 +134,10 @@ code is held to the standard today and the baseline shrinks over time.
 - Read why a new test fails before calling it proof. It can fail for its own mistake.
 - Run a protection's test with the site's real configuration. A library that takes the same
   hook in two places may keep only the later one, and a copy without its options won't show it.
-- Run the one changed test file first, then the full gate.
+- Run the one changed test file first, then the full gate. Before that, search the tests for
+  snapshots of whatever the change touches, such as page titles, and update them.
+- When a different test fails on the second run, read its error before starting a third. A 429
+  during setup often means an earlier test used up a rate limit that the suite keeps count of.
 - Before calling a failure flaky, run that test alone three times and read the machine's load.
   If it pressed a button before the page reacted, make it press again; a longer timeout hides it.
 - No network in unit tests. Investigate flaky tests; do not rerun until green
