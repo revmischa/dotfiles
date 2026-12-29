@@ -9,6 +9,8 @@ of the real pages. Reading the code does not show what a visitor sees.
 and desktop size, and counts words, screens, actions, font sizes and small text. It blocks
 analytics and anything that would write, so looking isn't counted as a visit. Open the
 pictures. Keep them with the counts, so the next round has something to compare with.
+Point `PW_FROM` at one or more main checkouts, not at a feature worktree: those lose their
+packages or get removed.
 
 For each main page, answer from the first phone screen alone:
 

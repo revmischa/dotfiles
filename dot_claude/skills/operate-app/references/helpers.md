@@ -59,6 +59,8 @@ prints it (the newest `usage` in its transcript), to run after each finished pie
   kills its own shell the same way, and the rest of the command never runs.
 - Shell aliases that ask before overwriting hang an unattended command. Use
   `command cp -f`, `command rm -f` and the like.
+- Give every wait a time limit (`timeout 30m ...`), and look for commands that have
+  waited for hours: a loop that can't end looks the same as a slow job.
 - To squash a branch: `git reset --soft $(git merge-base HEAD origin/main)`, commit, then
   rebase. Resetting onto `origin/main` itself undoes whatever others merged meanwhile, and
   the checks still pass. Read the resulting list of files against what you changed.

@@ -1,10 +1,13 @@
 // Screenshots and simple counts for public pages. Reads only: anything that
 // isn't a GET, and every analytics host, is blocked, so looking doesn't count.
-// PW_FROM=<a package.json whose project has playwright-core> node shots.mjs <out dir> <url> [url...]
+// PW_FROM=<package.json of a project with playwright-core>[:<another>...] node shots.mjs <out dir> <url> [url...]
 import { createRequire } from "node:module"
-import { mkdirSync, writeFileSync } from "node:fs"
-const require = createRequire(process.env.PW_FROM ?? `${process.cwd()}/package.json`)
-const { chromium } = require("playwright-core")
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+// The first project that has both the package and its browser is used.
+const places = (process.env.PW_FROM ?? `${process.cwd()}/package.json`).split(":").filter(Boolean)
+const load = (from) => { try { return createRequire(from)("playwright-core").chromium } catch { return null } }
+const chromium = places.map(load).find((found) => found && existsSync(found.executablePath()))
+if (!chromium) throw new Error(`no Playwright with an installed browser in: ${places.join(", ")}`)
 const [out, ...urls] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
 const SIZES = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } }
