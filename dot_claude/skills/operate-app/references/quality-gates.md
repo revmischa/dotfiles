@@ -138,6 +138,8 @@ code is held to the standard today and the baseline shrinks over time.
   snapshots of whatever the change touches, such as page titles, and update them.
 - When a different test fails on the second run, read its error before starting a third. A 429
   during setup often means an earlier test used up a rate limit that the suite keeps count of.
+- Run a suite that has database or timing limits alone. Two full suites side by side can fail
+  both. Still look for the reason in the server log before blaming the load.
 - Before calling a failure flaky, run that test alone three times and read the machine's load.
   If it pressed a button before the page reacted, make it press again; a longer timeout hides it.
 - No network in unit tests. Investigate flaky tests; do not rerun until green

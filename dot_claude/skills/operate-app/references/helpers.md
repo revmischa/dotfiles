@@ -53,7 +53,10 @@ prints it (the newest `usage` in its transcript), to run after each finished pie
   Give each run its own ports, or put them behind the lock too.
 - Never end a check in `| tail` or another command that hides its exit code: a
   failed run then looks like a pass. Write the output to a file, check the exit
-  code, then read the end of the file.
+  code, then read the end of the file. A merge or release that depends on it belongs in
+  the same command: `if gate > log 2>&1; then release; fi`.
+- With `set -o pipefail`, `cmd | grep -q text` is false when `cmd` fails, even if the text
+  was there. If a refusal is the expected answer, save the output first, then search it.
 - Don't wait with `pgrep -f '<text>'`: it finds the waiting command itself and
   never ends. Match process names with `pgrep -x`, or wait on a lock. `pkill -f`
   kills its own shell the same way, and the rest of the command never runs.
