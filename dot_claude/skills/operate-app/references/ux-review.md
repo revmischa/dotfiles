@@ -9,6 +9,9 @@ of the real pages. Reading the code does not show what a visitor sees.
 and desktop size, and counts words, screens, actions, font sizes and small text. It blocks
 analytics and anything that would write, so looking isn't counted as a visit. Open the
 pictures. Keep them with the counts, so the next round has something to compare with.
+A row marked WRONG PAGE is an error page or a wrong address, not a finding. An empty box in
+a full-page picture can be a part that only draws on screen: look at it live first.
+Cut tall phone pages into sheets, or the text is too small to judge.
 Point `PW_FROM` at one or more main checkouts, not at a feature worktree: those lose their
 packages or get removed.
 

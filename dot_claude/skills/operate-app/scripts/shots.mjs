@@ -56,4 +56,4 @@ for (const url of urls) {
 await browser.close()
 writeFileSync(`${out}/counts.json`, JSON.stringify(rows, null, 1))
 console.log("page | size | words 1st screen | words | screens | actions 1st screen | font sizes | words <14px | sideways px")
-for (const r of rows) console.log(r.error ? `${r.page} ${r.size} ERROR ${r.error}` : [r.page, r.size, r.wordsFirstScreen, r.wordsPage, r.screens, r.actionsFirstScreen, r.fontSizes, r.wordsUnder14, r.sideways].join(" | "))
+for (const r of rows) console.log(r.status !== 200 && !r.error ? `${r.page} ${r.size} WRONG PAGE: status ${r.status ?? "none"}` : r.error ? `${r.page} ${r.size} ERROR ${r.error}` : [r.page, r.size, r.wordsFirstScreen, r.wordsPage, r.screens, r.actionsFirstScreen, r.fontSizes, r.wordsUnder14, r.sideways].join(" | "))

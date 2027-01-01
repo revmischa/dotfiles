@@ -140,6 +140,9 @@ code is held to the standard today and the baseline shrinks over time.
   during setup often means an earlier test used up a rate limit that the suite keeps count of.
 - Run a suite that has database or timing limits alone. Two full suites side by side can fail
   both. Still look for the reason in the server log before blaming the load.
+- Read the log of a red CI run before calling it the known failure. `gh run view <id>
+  --log-failed` can print nothing for a job in a reusable workflow: take the job id from
+  `gh run view <id> --json jobs`, then `gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`.
 - Before calling a failure flaky, run that test alone three times and read the machine's load.
   If it pressed a button before the page reacted, make it press again; a longer timeout hides it.
 - No network in unit tests. Investigate flaky tests; do not rerun until green
