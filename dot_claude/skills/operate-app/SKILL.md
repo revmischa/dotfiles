@@ -136,6 +136,7 @@ migrating it to match an example. Verify installed APIs against official docs.
 | [Growth and revenue](references/growth-and-revenue.md) | Reviewing funnels, experiments or payments |
 | [Legal and liability](references/legal-and-liability.md) | A change affects data, claims, licences or obligations |
 | [Architecture and cost](references/architecture-and-cost.md) | Reviewing cost, reliability or maintainability |
+| [Planning board](references/planning-board.md) | Questions for the owner, ideas and results need one place, or results go unread |
 | [Working with helpers](references/helpers.md) | One session is leading several agents |
 | [operate-analytics](../operate-analytics/SKILL.md) (companion skill) | Deciding what to improve, finding where users or search traffic are lost, or adding events, funnels and Search Console reporting |
 
@@ -180,7 +181,9 @@ migrating it to match an example. Verify installed APIs against official docs.
    ids show symptoms, not a reproduction. Without one, report the gap and seek
    the missing evidence.
 2. Use an isolated worktree from `origin/main`, or the existing PR branch when
-   building on it. New branches do not track `origin/main`. Leave the owner's
+   building on it. New branches do not track `origin/main`. Read the rules on commit
+   messages and attribution before the first commit: where force-pushing is banned,
+   correcting one after the push takes a new branch. Leave the owner's
    checkout, stashes and unrelated branches alone.
 3. Fix the defect and verify against the reproduction. Add a regression test or
    a preventive check when it can catch recurrence. Run checks scoped to the

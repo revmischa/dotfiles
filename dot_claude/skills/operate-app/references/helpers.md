@@ -18,7 +18,10 @@ handful of steps; do lookups and small fixes yourself.
   a file first, and the new session begins from that. Every small check in a long
   session pays for all of it again.
 - Settles questions that the runbook covers. An approval passed on by another
-  agent is not the owner's approval.
+  agent is not the owner's approval. In a list of suggestions, head the column
+  "suggested, not approved": a helper has read a bare "yes" there as permission.
+- Stops a fix that keeps growing. When it needs a second review and is still getting
+  bigger, ship the smallest part that covers the daily case and plan the rest.
 
 ## What a brief says
 
@@ -50,14 +53,21 @@ prints it (the newest `usage` in its transcript), to run after each finished pie
   Give each run its own ports, or put them behind the lock too.
 - Never end a check in `| tail` or another command that hides its exit code: a
   failed run then looks like a pass. Write the output to a file, check the exit
-  code, then read the end of the file.
+  code, then read the end of the file. A merge or release that depends on it belongs in
+  the same command: `if gate > log 2>&1; then release; fi`.
+- With `set -o pipefail`, `cmd | grep -q text` is false when `cmd` fails, even if the text
+  was there. If a refusal is the expected answer, save the output first, then search it.
 - Don't wait with `pgrep -f '<text>'`: it finds the waiting command itself and
   never ends. Match process names with `pgrep -x`, or wait on a lock. `pkill -f`
   kills its own shell the same way, and the rest of the command never runs.
 - Shell aliases that ask before overwriting hang an unattended command. Use
   `command cp -f`, `command rm -f` and the like.
+- Give every wait a time limit (`timeout 30m ...`), and look for commands that have
+  waited for hours: a loop that can't end looks the same as a slow job.
 - To squash a branch: `git reset --soft $(git merge-base HEAD origin/main)`, commit, then
   rebase. Resetting onto `origin/main` itself undoes whatever others merged meanwhile, and
   the checks still pass. Read the resulting list of files against what you changed.
-- Before removing a worktree or stopping a process, check that this work created
-  it and that nothing in it is uncommitted or unpushed.
+- Before removing a worktree, check that this work created it and that nothing in it is
+  uncommitted or unpushed.
+- Stop only process ids you started. `pkill` and `killall` by name also reach the other
+  sessions of the same user.

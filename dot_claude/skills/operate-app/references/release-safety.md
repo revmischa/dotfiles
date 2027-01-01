@@ -27,6 +27,19 @@ Put the whole release in one script that people, CI and scheduled runs all use:
    names its commit. A smoke run before that tests the old version.
 7. **Check the live site** read-only, then watch errors for 15 minutes.
 
+Before merging a new or changed live check, run it against dev and production. One that
+passed locally can hold an address or a setting that only one of them has, and it then stops
+the release halfway.
+
+Run the live check early in every scheduled run too, even when nothing was
+deployed. Content with an end date changes a page without a commit, and a check
+that still expects it then blocks the next release. List dated blocks in the
+runbook with the check or snapshot each one affects.
+
+Give the steps before the deploy (installing packages, browsers, fonts) their own
+time limits. Otherwise a slow mirror uses up the job's limit, and the job can be
+stopped halfway through the deploy.
+
 Allow one release at a time per app, from dev to the last live check, and merge
 nothing during it: a docs-only merge between dev and production changes the tree,
 and a check that compares the whole tree then refuses the release. Better, leave

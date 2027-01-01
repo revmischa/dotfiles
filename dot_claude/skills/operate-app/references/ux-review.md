@@ -9,6 +9,11 @@ of the real pages. Reading the code does not show what a visitor sees.
 and desktop size, and counts words, screens, actions, font sizes and small text. It blocks
 analytics and anything that would write, so looking isn't counted as a visit. Open the
 pictures. Keep them with the counts, so the next round has something to compare with.
+A row marked WRONG PAGE is an error page or a wrong address, not a finding. An empty box in
+a full-page picture can be a part that only draws on screen: look at it live first.
+Cut tall phone pages into sheets, or the text is too small to judge.
+Point `PW_FROM` at one or more main checkouts, not at a feature worktree: those lose their
+packages or get removed.
 
 For each main page, answer from the first phone screen alone:
 
@@ -42,7 +47,12 @@ A change nobody can see in a before and after picture is a text edit, not a rede
 it that in the update.
 
 Before pushing a new header, footer or template, search the built pages for names and
-addresses: one copied line lands on every page.
+addresses: one copied line lands on every page. Contact links go to a role address or an issue
+tracker, not to a person.
+
+An existing main page keeps its look unless the owner asked for a redesign. Fix what is
+broken, confusing or slow; send a bigger change as before and after pictures first, one part
+at a time. Restyle freely only on new sites.
 
 ## Choose and finish
 

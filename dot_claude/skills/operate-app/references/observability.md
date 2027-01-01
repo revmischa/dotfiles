@@ -134,6 +134,8 @@ not users.
   route pattern, release, browser family and viewport bucket. Treat every browser
   field as untrusted; discard raw messages, query strings, user ids and payloads.
   Add a global ingestion cap as well as per-client limits.
+- Label the stage by where the code runs (the page's address, the Lambda), not by a build
+  variable. A production build on a workstation otherwise files its errors as production.
 - Sample vitals; deduplicate errors per page load and cap error ingestion.
   Count dropped events so a flood cannot silently distort the reported rate.
 - Keep source maps out of public serving; store them as a build artifact keyed by
@@ -167,7 +169,7 @@ the alert channel.
 | Payments | webhook failures; zero successful payments over a period that normally has some |
 | Core action | success rate below baseline; zero completions over a period that normally has some |
 | Uptime | scheduled smoke or health check failing twice in a row |
-| Email | SES bounce or complaint rate near the sending limits |
+| Email | bounce or complaint rate near the sending limits, or more emails in a day than the app normally sends |
 | Cost | budget at 50, 80, 100% of the monthly amount; Cost Anomaly Detection |
 | Quotas and expiry | concurrent executions near the account limit; certificate days to expiry; runtime deprecation dates |
 
@@ -175,6 +177,10 @@ Set missing-data handling deliberately ("zero traffic" must not page at night fo
 a low-traffic app; "zero completions for six daytime hours" should). Use composite
 alarms so one outage is one alert. An alarm that fired and needed no action gets
 fixed or deleted the same day.
+
+A public form that sends email can be used to mail strangers. Scripts that use each address
+once never meet a limit per client, and bounces stay low at first. Count the emails, alarm on
+the daily total, and read sends, bounces and complaints by day in the daily check.
 
 ## Uptime from outside
 
